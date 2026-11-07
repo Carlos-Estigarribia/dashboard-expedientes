@@ -9,3 +9,5 @@ data/
 # Archivos generados por Python
 __pycache__/
 *.py[cod]
+
+.pytest_cache/
