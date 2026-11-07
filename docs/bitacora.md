@@ -20,3 +20,8 @@
 - Repositorio privado creado y conectado: Carlos-Estigarribia/dashboard-expedientes (rama `main`).
 - Primer commit: `chore: estructura inicial del proyecto`.
 - Adoptados los nombres de módulos propuestos por Copilot: `extraccion.py`, `priorizacion.py`, `base_datos.py`, `app.py` dentro de `src/dashboard_expedientes/`.
+
+## 2026-11-07 — Extracción inicial de texto desde PDF
+- Se implementó `extraer_texto` con pdfplumber para concatenar el texto de las páginas, informar su cantidad e indicar si el PDF no tiene texto extraíble.
+- Se agregaron mensajes de error en español para archivos inexistentes y PDF inválidos o corruptos.
+- Se crearon pruebas con PDF sintéticos generados durante la ejecución de los tests, sin datos reales.
