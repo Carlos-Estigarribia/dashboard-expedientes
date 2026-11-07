@@ -18,3 +18,4 @@ Python 3.11+, pdfplumber, spaCy (EntityRuler + regex), pandas, SQLite, Streamlit
 - Nunca incluir datos reales de personas en el código ni en los tests.
 - Los PDFs reales viven en data/ y están en .gitignore.
 - Sin dependencias pagas ni APIs externas.
+- Al abrir archivos de texto, usar siempre encoding="utf-8".
