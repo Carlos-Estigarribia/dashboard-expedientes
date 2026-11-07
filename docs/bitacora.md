@@ -25,3 +25,13 @@
 - Se implementó `extraer_texto` con pdfplumber para concatenar el texto de las páginas, informar su cantidad e indicar si el PDF no tiene texto extraíble.
 - Se agregaron mensajes de error en español para archivos inexistentes y PDF inválidos o corruptos.
 - Se crearon pruebas con PDF sintéticos generados durante la ejecución de los tests, sin datos reales.
+
+## 2026-11-07 — Clasificación local de PDF
+- Se agregó `scripts/clasificar_pdfs.py` para generar `data/clasificacion.csv`, con conteos de páginas, estado y tipo sugerido según palabras clave de las primeras dos páginas.
+- Se excluyen `data/excluidos/` y `data/prueba/`; la consola muestra únicamente conteos por tipo y estado.
+- Se agregó una prueba con PDF sintéticos para verificar estados, sugerencias, revisión manual y exclusión de carpetas.
+
+## 2026-11-07 — Robustez y codificación de la clasificación de PDF
+- Los PDF que no se pueden procesar quedan registrados con estado `error`, sin exponer el mensaje original, y el recorrido continúa.
+- Se aplicaron límites de palabra a las búsquedas de `acta` y `c/`, y se agregó al resumen el conteo de documentos que requieren revisión.
+- El CSV ahora se escribe con `utf-8-sig` para facilitar su lectura en Excel; se agregaron pruebas de PDF inválido, coincidencias parciales y codificación.
