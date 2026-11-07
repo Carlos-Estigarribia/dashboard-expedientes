@@ -1,0 +1,11 @@
+# Entorno virtual
+.venv/
+
+# Documentos y datos locales
+data/
+*.pdf
+*.db
+
+# Archivos generados por Python
+__pycache__/
+*.py[cod]

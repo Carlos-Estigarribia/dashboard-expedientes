@@ -1,0 +1,7 @@
+pdfplumber
+spacy
+pandas
+streamlit
+plotly
+holidays
+pytest
