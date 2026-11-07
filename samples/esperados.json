@@ -1,0 +1,35 @@
+[
+  {
+    "archivo": "demanda_civil_danos.pdf",
+    "fuero": "Civil",
+    "juzgado": "Juzgado Nacional de Primera Instancia en lo Civil N° 45",
+    "actor": "Marta Beatriz Gómez Larralde",
+    "demandado": "Transportes Río Chico S.A.",
+    "fecha_escrito": "2026-11-03",
+    "fecha_providencia": "2026-11-05",
+    "plazo_dias": 15,
+    "tipo_plazo": "traslado de la demanda"
+  },
+  {
+    "archivo": "ejecutivo_comercial_pagare.pdf",
+    "fuero": "Comercial",
+    "juzgado": "Juzgado Nacional de Primera Instancia en lo Comercial N° 12",
+    "actor": "Distribuidora Pampa Norte S.R.L.",
+    "demandado": "Luciano Ariel Herrera Bustos",
+    "fecha_escrito": "2026-10-29",
+    "fecha_providencia": null,
+    "plazo_dias": 5,
+    "tipo_plazo": "pago o excepciones (días hábiles)"
+  },
+  {
+    "archivo": "demanda_consumo_lomas.pdf",
+    "fuero": "Civil y Comercial (Provincia de Buenos Aires)",
+    "juzgado": "Juzgado de Primera Instancia en lo Civil y Comercial N° 7 - Departamento Judicial de Lomas de Zamora",
+    "actor": "Esteban Nicolás Acosta Rivero",
+    "demandado": "Electrodomésticos del Sur S.A.",
+    "fecha_escrito": "2026-11-05",
+    "fecha_providencia": null,
+    "plazo_dias": 10,
+    "tipo_plazo": "traslado de la demanda"
+  }
+]
