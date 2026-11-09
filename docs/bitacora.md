@@ -35,3 +35,7 @@
 - Los PDF que no se pueden procesar quedan registrados con estado `error`, sin exponer el mensaje original, y el recorrido continúa.
 - Se aplicaron límites de palabra a las búsquedas de `acta` y `c/`, y se agregó al resumen el conteo de documentos que requieren revisión.
 - El CSV ahora se escribe con `utf-8-sig` para facilitar su lectura en Excel; se agregaron pruebas de PDF inválido, coincidencias parciales y codificación.
+
+## 2026-11-09 — Reglas de extracción de escritos
+- Se agregaron funciones puras para detectar juzgado, fuero, fechas de escrito y providencia, y plazo en días; los campos no detectados quedan en `None`.
+- Se normaliza Unicode y se agregaron pruebas con los PDF de `samples/` y casos sintéticos, sin acceder a `data/`.
