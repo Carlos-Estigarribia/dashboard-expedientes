@@ -47,3 +47,16 @@
 Decisión: se agregó el estado "vencido", que no estaba en el criterio original, porque un plazo ya vencido es más grave que uno urgente.
 Decisión: el plazo se cuenta desde la providencia si existe y, si no, desde la fecha del escrito. En la práctica corre desde la notificación, que el sistema todavía no conoce (limitación).
 Limitación: se usan feriados nacionales (librería holidays); los feriados provinciales y los asuetos judiciales pueden mover el vencimiento real.
+
+## 2026-11-10 — Base de datos y dashboard Streamlit
+
+- Se completó la persistencia SQLite en `data/expedientes.db`, con actualización por nombre de archivo y solo los campos extraídos; las subidas se procesan desde temporales eliminados al finalizar.
+- Se agregó el dashboard con fecha de referencia editable, carga de varios PDF y ejemplos, métricas y tabla ordenada por prioridad calculada al mostrarla.
+- Los PDF sin texto extraíble se omiten; los errores de procesamiento se informan sin mostrar rutas ni contenido, y las fechas guardadas inválidas quedan como `sin_plazo`.
+- Se ajustó la redacción de motivos al singular y se agregaron pruebas de la base temporal, fechas inválidas y textos de prioridad.
+
+## 2026-11-10 — Ajustes de presentación del dashboard
+
+- Se fijó texto oscuro para las filas coloreadas, se ordenaron las columnas según lectura de prioridad y se limitó el ancho de juzgado para mantener visibles las demás.
+- La tabla ahora usa todo el ancho disponible y la barra lateral muestra un resumen único al terminar cada carga, con escritos procesados y errores.
+- Se agregaron pruebas del orden de columnas y del color de texto.

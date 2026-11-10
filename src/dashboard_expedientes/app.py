@@ -1,1 +1,230 @@
-"""Punto de entrada previsto para la interfaz Streamlit del dashboard."""
+"""Interfaz Streamlit para cargar y priorizar escritos judiciales."""
+
+import tempfile
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+from streamlit.runtime.uploaded_file_manager import UploadedFile
+
+from dashboard_expedientes.base_datos import (
+    RUTA_BASE_DATOS,
+    guardar_expediente,
+    inicializar,
+    listar_expedientes,
+)
+from dashboard_expedientes.extraccion import extraer_texto
+from dashboard_expedientes.priorizacion import calcular_prioridad
+from dashboard_expedientes.reglas import extraer_campos
+
+RAIZ_PROYECTO = Path(__file__).resolve().parents[2]
+MENSAJE_NO_DETECTADO = "No detectado, revisar"
+COLORES_PRIORIDAD = {
+    "vencido": "#f8d7da",
+    "urgente": "#ffe5cc",
+    "atencion": "#fff3cd",
+    "normal": "#d4edda",
+    "sin_plazo": "#e2e3e5",
+}
+
+
+def _procesar_pdf(
+    ruta_pdf: Path,
+    nombre_archivo: str,
+    ruta_base: Path,
+) -> str:
+    """Extrae y guarda un PDF nativo, devolviendo un estado sin datos sensibles."""
+    try:
+        resultado = extraer_texto(str(ruta_pdf))
+        if resultado["es_escaneado"]:
+            return "escaneado"
+        campos = extraer_campos(str(resultado["texto"]))
+    except Exception:
+        return "error"
+
+    guardar_expediente(ruta_base, nombre_archivo, campos)
+    return "guardado"
+
+
+def _procesar_subida(archivo_subido: UploadedFile, ruta_base: Path) -> str:
+    """Procesa una subida desde un temporal y lo borra al finalizar."""
+    ruta_temporal: Path | None = None
+    estado = "error"
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as temporal:
+            ruta_temporal = Path(temporal.name)
+            temporal.write(archivo_subido.getvalue())
+        estado = _procesar_pdf(ruta_temporal, archivo_subido.name, ruta_base)
+    except OSError:
+        estado = "error"
+    finally:
+        if ruta_temporal is not None:
+            try:
+                ruta_temporal.unlink(missing_ok=True)
+            except OSError:
+                estado = "error"
+    return estado
+
+
+def _calcular_prioridad_segura(
+    campos: dict[str, object],
+    hoy: date,
+) -> dict[str, date | int | float | str | None]:
+    """Aísla fechas guardadas inválidas y las presenta sin plazo."""
+    try:
+        return calcular_prioridad(campos, hoy)
+    except (TypeError, ValueError):
+        return {
+            "vencimiento": None,
+            "dias_habiles_restantes": None,
+            "dias_sin_movimiento": None,
+            "prioridad": "sin_plazo",
+            "motivo": "Fecha inválida; revisar",
+            "score": 0.0,
+        }
+
+
+def _valor_visible(valor: object) -> object:
+    """Reemplaza datos ausentes por el aviso de revisión usado en la tabla."""
+    if valor is None or valor == "":
+        return MENSAJE_NO_DETECTADO
+    return valor
+
+
+def _crear_tabla(
+    expedientes: list[dict[str, object]],
+    hoy: date,
+) -> pd.DataFrame:
+    """Calcula la prioridad actual de cada expediente y ordena la tabla."""
+    filas: list[dict[str, object]] = []
+    for expediente in expedientes:
+        campos = {
+            nombre: expediente.get(nombre)
+            for nombre in (
+                "fecha_escrito",
+                "fecha_providencia",
+                "plazo_dias",
+            )
+        }
+        calculos = _calcular_prioridad_segura(campos, hoy)
+        vencimiento = calculos["vencimiento"]
+        filas.append(
+            {
+                "archivo": expediente.get("archivo", MENSAJE_NO_DETECTADO),
+                "juzgado": _valor_visible(expediente.get("juzgado")),
+                "fuero": _valor_visible(expediente.get("fuero")),
+                "vencimiento": (
+                    vencimiento.strftime("%d-%m-%Y")
+                    if isinstance(vencimiento, date)
+                    else MENSAJE_NO_DETECTADO
+                ),
+                "días hábiles restantes": _valor_visible(
+                    calculos["dias_habiles_restantes"]
+                ),
+                "días sin movimiento": _valor_visible(
+                    calculos["dias_sin_movimiento"]
+                ),
+                "prioridad": calculos["prioridad"],
+                "motivo": calculos["motivo"],
+                "score": calculos["score"],
+            }
+        )
+
+    columnas = [
+        "prioridad",
+        "archivo",
+        "vencimiento",
+        "días hábiles restantes",
+        "motivo",
+        "días sin movimiento",
+        "fuero",
+        "juzgado",
+        "score",
+    ]
+    tabla = pd.DataFrame(filas, columns=columnas)
+    return tabla.sort_values("score", ascending=False, kind="stable")
+
+
+def _colorear_fila(fila: pd.Series) -> list[str]:
+    """Aplica fondo por prioridad y texto oscuro legible en ambos temas."""
+    color = COLORES_PRIORIDAD.get(str(fila["prioridad"]), "#ffffff")
+    estilo = f"background-color: {color}; color: #1f2937"
+    return [estilo] * len(fila)
+
+
+def _mostrar_resumen_carga(estados: list[str]) -> None:
+    """Muestra un único resumen de carga sin exponer datos del PDF."""
+    errores = estados.count("error")
+    procesados = len(estados) - errores
+    escaneados = estados.count("escaneado")
+    resumen = f"{procesados} escritos procesados, {errores} con errores"
+    if escaneados:
+        resumen += f" ({escaneados} escaneados, no guardados)"
+    if errores:
+        st.sidebar.warning(resumen)
+    else:
+        st.sidebar.success(resumen)
+
+
+def main() -> None:
+    """Dibuja el panel, procesa entradas y muestra prioridades actualizadas."""
+    st.set_page_config(page_title="Panel de seguimiento de expedientes")
+    st.title("Panel de seguimiento de expedientes")
+    st.info("El sistema asiste y prioriza; no reemplaza el criterio del profesional.")
+    inicializar(RUTA_BASE_DATOS)
+
+    st.sidebar.header("Carga y fecha de referencia")
+    hoy = st.sidebar.date_input("Fecha de hoy", value=date.today())
+    archivos_subidos = st.sidebar.file_uploader(
+        "Cargar escritos PDF",
+        type=["pdf"],
+        accept_multiple_files=True,
+    )
+    estados_carga: list[str] = []
+    if archivos_subidos:
+        for archivo_subido in archivos_subidos:
+            estados_carga.append(
+                _procesar_subida(archivo_subido, RUTA_BASE_DATOS)
+            )
+
+    if st.sidebar.button("Cargar escritos de ejemplo"):
+        muestras = sorted((RAIZ_PROYECTO / "samples").glob("*.pdf"))
+        for ruta_muestra in muestras:
+            estados_carga.append(
+                _procesar_pdf(ruta_muestra, ruta_muestra.name, RUTA_BASE_DATOS)
+            )
+        _mostrar_resumen_carga(estados_carga)
+    elif archivos_subidos:
+        _mostrar_resumen_carga(estados_carga)
+
+    expedientes = listar_expedientes(RUTA_BASE_DATOS)
+    tabla = _crear_tabla(expedientes, hoy)
+    prioridades = tabla["prioridad"] if not tabla.empty else pd.Series(dtype=str)
+
+    metricas = st.columns(4)
+    metricas[0].metric("Vencidos", int((prioridades == "vencido").sum()))
+    metricas[1].metric("Urgentes", int((prioridades == "urgente").sum()))
+    metricas[2].metric("Atención", int((prioridades == "atencion").sum()))
+    metricas[3].metric("Total", len(expedientes))
+
+    st.subheader("Expedientes")
+    if tabla.empty:
+        st.info("Todavía no hay expedientes cargados.")
+    else:
+        tabla_visible = tabla.drop(columns=["score"])
+        st.dataframe(
+            tabla_visible.style.apply(_colorear_fila, axis=1),
+            column_config={
+                "juzgado": st.column_config.TextColumn(
+                    "juzgado",
+                    width="small",
+                )
+            },
+            hide_index=True,
+            width="stretch",
+        )
+
+
+if __name__ == "__main__":
+    main()

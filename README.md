@@ -5,8 +5,8 @@ dashboard para acompañar el seguimiento y la priorización de expedientes
 judiciales argentinos. El sistema asistirá al profesional; no reemplaza el
 criterio del abogado.
 
-La aplicación está en etapa de inicialización. El alcance previsto es procesar
-PDF nativos (sin OCR), extraer datos del escrito y mostrar prioridades:
+La aplicación procesa PDF nativos (sin OCR), extrae datos del escrito y muestra
+prioridades:
 
 - **Urgente:** vencimiento dentro de 0 a 3 días hábiles.
 - **Atención:** 7 días corridos sin movimiento.
@@ -37,12 +37,16 @@ dependencia adicional.
 
 ## Uso
 
-La estructura inicial todavía no implementa el procesamiento ni la interfaz
-del dashboard. Cuando la aplicación esté implementada, se podrá iniciar con:
+Para iniciar el dashboard:
 
 ```powershell
 streamlit run src\dashboard_expedientes\app.py
 ```
 
-Los PDF y la base de datos local deben guardarse en `data/`. Ese directorio,
-los archivos `*.pdf` y `*.db`, y el entorno `.venv/` están excluidos de Git.
+La base SQLite se crea en `data/expedientes.db`. Los PDF subidos se procesan
+desde archivos temporales que se eliminan al terminar; los campos extraídos,
+pero no el texto del escrito, quedan en la base. También se pueden cargar los
+PDF de ejemplo desde la barra lateral.
+
+Los PDF reales y la base de datos local viven en `data/`, excluida de Git junto
+con los archivos `*.pdf`, `*.db` y el entorno `.venv/`.

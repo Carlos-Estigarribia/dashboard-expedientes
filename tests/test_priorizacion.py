@@ -2,6 +2,9 @@
 
 from datetime import date
 
+import dashboard_expedientes.priorizacion as priorizacion
+import pytest
+
 from dashboard_expedientes.priorizacion import calcular_prioridad
 
 
@@ -20,6 +23,7 @@ def test_prioridad_vencida_y_score_mayor_que_urgente() -> None:
     assert vencido["vencimiento"] == date(2026, 12, 24)
     assert vencido["dias_habiles_restantes"] == -1
     assert vencido["prioridad"] == "vencido"
+    assert vencido["motivo"] == "Vencido hace 1 día hábil"
     assert vencido["score"] > urgente["score"]
 
 
@@ -33,6 +37,34 @@ def test_tres_dias_habiles_restantes_es_urgente() -> None:
     assert resultado["vencimiento"] == date(2026, 12, 31)
     assert resultado["dias_habiles_restantes"] == 3
     assert resultado["prioridad"] == "urgente"
+
+
+def test_motivos_urgentes_usan_redaccion_singular() -> None:
+    """Redacta correctamente el vencimiento de hoy y el de mañana."""
+    vence_hoy = calcular_prioridad(
+        {"fecha_escrito": "2026-12-28", "plazo_dias": 0},
+        date(2026, 12, 28),
+    )
+    vence_manana = calcular_prioridad(
+        {"fecha_escrito": "2026-12-28", "plazo_dias": 1},
+        date(2026, 12, 28),
+    )
+
+    assert vence_hoy["motivo"] == "Vence hoy"
+    assert vence_manana["motivo"] == "Vence en 1 día hábil"
+
+
+def test_motivo_sin_movimiento_en_singular(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Usa «día» en singular cuando se alcanza el umbral de un día."""
+    monkeypatch.setattr(priorizacion, "DIAS_ATENCION", 1)
+    resultado = calcular_prioridad(
+        {"fecha_escrito": "2026-12-27", "plazo_dias": None},
+        date(2026, 12, 28),
+    )
+
+    assert resultado["motivo"] == "Sin movimiento hace 1 día"
 
 
 def test_fecha_providencia_es_base_y_fecha_mas_reciente_es_movimiento() -> None:

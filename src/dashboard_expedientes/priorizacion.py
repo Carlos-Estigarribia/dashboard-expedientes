@@ -70,7 +70,8 @@ def calcular_prioridad(
             "dias_sin_movimiento": dias_sin_movimiento,
             "prioridad": prioridad,
             "motivo": (
-                f"Sin movimiento hace {dias_sin_movimiento} días"
+                f"Sin movimiento hace {dias_sin_movimiento} "
+                f"{'día' if dias_sin_movimiento == 1 else 'días'}"
                 if prioridad == "atencion"
                 else "No se detectó plazo"
             ),
@@ -98,14 +99,16 @@ def calcular_prioridad(
         score = 3.0 + (DIAS_URGENTE - dias_habiles_restantes) / (
             DIAS_URGENTE + 1
         )
-        unidad = (
-            "día hábil" if dias_habiles_restantes == 1 else "días hábiles"
-        )
-        motivo = f"Vence en {dias_habiles_restantes} {unidad}"
+        if dias_habiles_restantes == 0:
+            motivo = "Vence hoy"
+        else:
+            unidad = "día hábil" if dias_habiles_restantes == 1 else "días hábiles"
+            motivo = f"Vence en {dias_habiles_restantes} {unidad}"
     elif dias_sin_movimiento >= DIAS_ATENCION:
         prioridad = "atencion"
         score = 2.0 + dias_sin_movimiento / (dias_sin_movimiento + 1)
-        motivo = f"Sin movimiento hace {dias_sin_movimiento} días"
+        unidad = "día" if dias_sin_movimiento == 1 else "días"
+        motivo = f"Sin movimiento hace {dias_sin_movimiento} {unidad}"
     else:
         prioridad = "normal"
         score = 1.0
