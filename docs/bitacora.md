@@ -39,3 +39,11 @@
 ## 2026-11-09 — Reglas de extracción de escritos
 - Se agregaron funciones puras para detectar juzgado, fuero, fechas de escrito y providencia, y plazo en días; los campos no detectados quedan en `None`.
 - Se normaliza Unicode y se agregaron pruebas con los PDF de `samples/` y casos sintéticos, sin acceder a `data/`.
+
+## 2026-11-09 — Cálculo de plazos y priorización
+- Se agregaron funciones para reconocer días hábiles, sumar plazos y contar días hábiles entre fechas, excluyendo fines de semana, feriados nacionales y la feria judicial de enero.
+- Se completó la priorización con fecha de referencia explícita, vencimiento, días sin movimiento, motivos y scores ordenados por prioridad.
+- Se agregaron pruebas con fechas fijas para fines de semana, feriados, límites de prioridad y datos ausentes; no leen archivos de `data/`.
+Decisión: se agregó el estado "vencido", que no estaba en el criterio original, porque un plazo ya vencido es más grave que uno urgente.
+Decisión: el plazo se cuenta desde la providencia si existe y, si no, desde la fecha del escrito. En la práctica corre desde la notificación, que el sistema todavía no conoce (limitación).
+Limitación: se usan feriados nacionales (librería holidays); los feriados provinciales y los asuetos judiciales pueden mover el vencimiento real.
