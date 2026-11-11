@@ -67,3 +67,15 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 - Se migran las bases existentes agregando las dos columnas sin eliminar registros ni valores guardados; las nuevas cargas también actualizan esos campos.
 - La tabla muestra carátula y número al comienzo e incorpora búsqueda sin distinción de mayúsculas o tildes por carátula, número, archivo y juzgado, además de un filtro por prioridad.
 - Se actualizaron expectativas y pruebas con datos sintéticos, incluyendo la migración de una base anterior; no se accedió a `data/`.
+
+## 2026-11-11 — Evaluación de detección de reglas
+
+- Se agregó `scripts/evaluar_reglas.py` para evaluar PDF contenciosos nativos en una carpeta, sin recorrer subcarpetas, y producir `evaluacion.csv` con indicadores `si`/`no` en lugar de valores extraídos o nombres de archivo.
+- La consola muestra únicamente conteos de documentos procesados, errores y campos detectados. Los PDF que fallan se cuentan como error y no detienen el procesamiento.
+- Se agregó una prueba con los PDF de `samples/`, comprobando también privacidad de la salida, continuidad ante errores y omisión de subcarpetas; no se ejecutó sobre `data/`.
+
+## 2026-11-11 — Ajustes del evaluador de reglas
+
+- Se agregó la raíz del proyecto a `sys.path` antes de importar `scripts.clasificar_pdfs`, para permitir la ejecución directa del evaluador.
+- El CSV ahora guarda el nombre real del PDF en `archivo`; el conteo `todos_los_campos` considera únicamente los siete campos de detección. No se imprimen ni guardan valores extraídos.
+- Se actualizaron las pruebas para verificar estos comportamientos; no se ejecutó el evaluador sobre `data/`.
