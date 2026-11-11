@@ -27,6 +27,8 @@ def inicializar(ruta: str | Path = RUTA_BASE_DATOS) -> None:
                 CREATE TABLE IF NOT EXISTS expedientes (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     archivo TEXT NOT NULL UNIQUE,
+                    caratula TEXT,
+                    numero_expediente TEXT,
                     juzgado TEXT,
                     fuero TEXT,
                     fecha_escrito TEXT,
@@ -37,6 +39,17 @@ def inicializar(ruta: str | Path = RUTA_BASE_DATOS) -> None:
                 )
                 """
             )
+            columnas = {
+                str(fila[1])
+                for fila in conexion.execute(
+                    "PRAGMA table_info(expedientes)"
+                ).fetchall()
+            }
+            for columna in ("caratula", "numero_expediente"):
+                if columna not in columnas:
+                    conexion.execute(
+                        f"ALTER TABLE expedientes ADD COLUMN {columna} TEXT"
+                    )
 
 
 def guardar_expediente(
@@ -55,11 +68,13 @@ def guardar_expediente(
             conexion.execute(
                 """
                 INSERT INTO expedientes (
-                    archivo, juzgado, fuero, fecha_escrito,
+                    archivo, caratula, numero_expediente, juzgado, fuero, fecha_escrito,
                     fecha_providencia, plazo_dias, no_detectados, fecha_carga
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(archivo) DO UPDATE SET
+                    caratula = excluded.caratula,
+                    numero_expediente = excluded.numero_expediente,
                     juzgado = excluded.juzgado,
                     fuero = excluded.fuero,
                     fecha_escrito = excluded.fecha_escrito,
@@ -70,6 +85,8 @@ def guardar_expediente(
                 """,
                 (
                     archivo,
+                    campos.get("caratula"),
+                    campos.get("numero_expediente"),
                     campos.get("juzgado"),
                     campos.get("fuero"),
                     campos.get("fecha_escrito"),

@@ -1,6 +1,8 @@
 [
   {
     "archivo": "demanda_civil_danos.pdf",
+    "caratula": "GÓMEZ LARRALDE, MARTA BEATRIZ c/ TRANSPORTES RÍO CHICO S.A. s/ DAÑOS Y PERJUICIOS",
+    "numero_expediente": "48213/2026",
     "fuero": "Civil",
     "juzgado": "Juzgado Nacional de Primera Instancia en lo Civil N° 45",
     "actor": "Marta Beatriz Gómez Larralde",
@@ -12,6 +14,8 @@
   },
   {
     "archivo": "ejecutivo_comercial_pagare.pdf",
+    "caratula": "DISTRIBUIDORA PAMPA NORTE S.R.L. c/ HERRERA BUSTOS, LUCIANO ARIEL s/ EJECUTIVO",
+    "numero_expediente": "COM 31870/2026",
     "fuero": "Comercial",
     "juzgado": "Juzgado Nacional de Primera Instancia en lo Comercial N° 12",
     "actor": "Distribuidora Pampa Norte S.R.L.",
@@ -23,6 +27,8 @@
   },
   {
     "archivo": "demanda_consumo_lomas.pdf",
+    "caratula": "ACOSTA RIVERO, ESTEBAN NICOLÁS c/ ELECTRODOMÉSTICOS DEL SUR S.A. s/ DEFENSA DEL CONSUMIDOR",
+    "numero_expediente": "LZ-9921-2026",
     "fuero": "Civil y Comercial",
     "juzgado": "Juzgado de Primera Instancia en lo Civil y Comercial N° 7 - Departamento Judicial de Lomas de Zamora",
     "actor": "Esteban Nicolás Acosta Rivero",

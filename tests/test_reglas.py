@@ -10,10 +10,12 @@ import pytest
 from dashboard_expedientes.extraccion import extraer_texto
 from dashboard_expedientes.reglas import (
     extraer_campos,
+    extraer_caratula,
     extraer_fecha_escrito,
     extraer_fecha_providencia,
     extraer_fuero,
     extraer_juzgado,
+    extraer_numero_expediente,
     extraer_plazo_dias,
 )
 
@@ -65,7 +67,16 @@ def test_extraer_campos_de_muestras(esperado: dict[str, object]) -> None:
     for campo in ("fecha_escrito", "fecha_providencia", "plazo_dias"):
         assert campos[campo] == esperado[campo]
 
+    for campo in ("caratula", "numero_expediente"):
+        valor = campos[campo]
+        assert isinstance(valor, str)
+        assert _normalizar_comparacion(valor) == _normalizar_comparacion(
+            str(esperado[campo])
+        )
+
     detectados = (
+        "caratula",
+        "numero_expediente",
         "juzgado",
         "fuero",
         "fecha_escrito",
@@ -89,6 +100,43 @@ def test_extraer_juzgado_y_fuero_con_saltos_y_variantes_de_formato() -> None:
         "- Departamento Judicial de Lomas de Zamora"
     )
     assert extraer_fuero(texto) == "Civil y Comercial"
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        (
+            "Autos: PARTE ACTORA c/ PARTE DEMANDADA s/ OBJETO",
+            "PARTE ACTORA c/ PARTE DEMANDADA s/ OBJETO",
+        ),
+        (
+            "Carátula: PARTE ACTORA c/ PARTE DEMANDADA",
+            "PARTE ACTORA c/ PARTE DEMANDADA",
+        ),
+        (
+            "Encabezado sin carátula\nPARTE FICTICIA c/ OTRA PARTE",
+            "PARTE FICTICIA c/ OTRA PARTE",
+        ),
+        ("Texto sin partes identificables", None),
+    ],
+)
+def test_extraer_caratula(texto: str, esperado: str | None) -> None:
+    """Extrae el formato actor contra demandado en los primeros renglones."""
+    assert extraer_caratula(texto) == esperado
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("Expediente N° 48213/2026", "48213/2026"),
+        ("Expte. COM 31870/2026", "COM 31870/2026"),
+        ("Nro. de causa: LZ-9921-2026", "LZ-9921-2026"),
+        ("Sin número de causa", None),
+    ],
+)
+def test_extraer_numero_expediente(texto: str, esperado: str | None) -> None:
+    """Reconoce números de expediente con y sin prefijo jurisdiccional."""
+    assert extraer_numero_expediente(texto) == esperado
 
 
 def test_fecha_escrito_ignora_parrafos_y_fechas_incompletas() -> None:
@@ -132,12 +180,16 @@ def test_extraer_plazo_dias(texto: str, esperado: int | None) -> None:
 def test_extraer_campos_informa_los_campos_no_detectados() -> None:
     """Enumera los campos que no pudieron detectarse sin inventar valores."""
     assert extraer_campos("") == {
+        "caratula": None,
+        "numero_expediente": None,
         "juzgado": None,
         "fuero": None,
         "fecha_escrito": None,
         "fecha_providencia": None,
         "plazo_dias": None,
         "no_detectados": [
+            "caratula",
+            "numero_expediente",
             "juzgado",
             "fuero",
             "fecha_escrito",

@@ -67,6 +67,82 @@ def extraer_fuero(texto: str) -> str | None:
     )
 
 
+def extraer_caratula(texto: str) -> str | None:
+    """Extrae la carátula de las primeras líneas, sin etiquetas de encabezado."""
+    lineas = _normalizar_texto(texto).splitlines()[:10]
+    for indice, linea in enumerate(lineas):
+        coincidencia = re.search(r"\s+c/\s+", linea, flags=re.IGNORECASE)
+        if coincidencia is None:
+            continue
+
+        texto_caratula = linea
+        if indice + 1 < len(lineas):
+            siguiente = lineas[indice + 1]
+            resto_linea = linea[coincidencia.end() :].strip()
+            tiene_objeto = re.search(
+                r"\s+s/\s+",
+                resto_linea,
+                flags=re.IGNORECASE,
+            ) is not None
+            siguiente_es_encabezado = re.match(
+                r"(?:expediente|expte\.?|nro\.?|señor|señora|sr\.|sra\.|juez|"
+                r"autos|car[aá]tula|i\.)\b",
+                siguiente,
+                flags=re.IGNORECASE,
+            )
+            siguiente_continua_objeto = re.match(
+                r"(?:y|e|de|del|al|a|por|con)\b",
+                siguiente,
+                flags=re.IGNORECASE,
+            )
+            if siguiente_es_encabezado is None and (
+                not tiene_objeto or siguiente_continua_objeto is not None
+            ):
+                texto_caratula = f"{texto_caratula} {siguiente}"
+
+        actor = texto_caratula[: coincidencia.start()].strip()
+        etiquetas = list(
+            re.finditer(
+                r"\b(?:autos|car[aá]tula)\s*:\s*",
+                actor,
+                flags=re.IGNORECASE,
+            )
+        )
+        if etiquetas:
+            actor = actor[etiquetas[-1].end() :].strip()
+
+        resto = texto_caratula[coincidencia.end() :].strip()
+        objeto = re.search(r"\s+s/\s+", resto, flags=re.IGNORECASE)
+        if objeto is None:
+            demandado = resto
+            caratula = f"{actor} c/ {demandado}"
+        else:
+            demandado = resto[: objeto.start()].strip()
+            nombre_objeto = resto[objeto.end() :].strip()
+            caratula = f"{actor} c/ {demandado} s/ {nombre_objeto}"
+
+        if actor and demandado and (objeto is None or nombre_objeto):
+            return re.sub(r"\s+", " ", caratula).strip()
+    return None
+
+
+_PATRON_NUMERO_EXPEDIENTE = re.compile(
+    r"\b(?:expediente|expte\.?|nro\.?\s+de\s+causa|"
+    r"n(?:ro|u|ú)mero\.?\s+de\s+causa)\s*[:\-]?\s*"
+    r"(?:n[°ºo]\s*)?"
+    r"(?P<numero>(?:[A-Z]{1,6}\s+)?\d[\d.-]*/\d{4}|[A-Z]{1,6}-\d+-\d{4})\b",
+    flags=re.IGNORECASE,
+)
+
+
+def extraer_numero_expediente(texto: str) -> str | None:
+    """Extrae el número de expediente con su prefijo y año, si está indicado."""
+    coincidencia = _PATRON_NUMERO_EXPEDIENTE.search(_normalizar_texto(texto))
+    if coincidencia is None:
+        return None
+    return coincidencia.group("numero")
+
+
 _MESES = (
     "enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
     "septiembre|setiembre|octubre|noviembre|diciembre"
@@ -233,6 +309,8 @@ def extraer_plazo_dias(texto: str) -> int | None:
 def extraer_campos(texto: str) -> dict[str, str | int | list[str] | None]:
     """Reúne los campos detectables e indica cuáles no se encontraron."""
     campos: dict[str, str | int | None] = {
+        "caratula": extraer_caratula(texto),
+        "numero_expediente": extraer_numero_expediente(texto),
         "juzgado": extraer_juzgado(texto),
         "fuero": extraer_fuero(texto),
         "fecha_escrito": extraer_fecha_escrito(texto),

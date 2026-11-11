@@ -60,3 +60,10 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 - Se fijó texto oscuro para las filas coloreadas, se ordenaron las columnas según lectura de prioridad y se limitó el ancho de juzgado para mantener visibles las demás.
 - La tabla ahora usa todo el ancho disponible y la barra lateral muestra un resumen único al terminar cada carga, con escritos procesados y errores.
 - Se agregaron pruebas del orden de columnas y del color de texto.
+
+## 2026-11-11 — Carátula, número de expediente y filtros
+
+- Se agregaron reglas puras para extraer carátula y número de expediente y reportar los campos ausentes.
+- Se migran las bases existentes agregando las dos columnas sin eliminar registros ni valores guardados; las nuevas cargas también actualizan esos campos.
+- La tabla muestra carátula y número al comienzo e incorpora búsqueda sin distinción de mayúsculas o tildes por carátula, número, archivo y juzgado, además de un filtro por prioridad.
+- Se actualizaron expectativas y pruebas con datos sintéticos, incluyendo la migración de una base anterior; no se accedió a `data/`.

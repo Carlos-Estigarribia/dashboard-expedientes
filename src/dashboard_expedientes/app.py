@@ -1,6 +1,7 @@
 """Interfaz Streamlit para cargar y priorizar escritos judiciales."""
 
 import tempfile
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -102,6 +103,8 @@ def _crear_tabla(
         campos = {
             nombre: expediente.get(nombre)
             for nombre in (
+                "caratula",
+                "numero_expediente",
                 "fecha_escrito",
                 "fecha_providencia",
                 "plazo_dias",
@@ -111,6 +114,10 @@ def _crear_tabla(
         vencimiento = calculos["vencimiento"]
         filas.append(
             {
+                "caratula": _valor_visible(expediente.get("caratula")),
+                "numero_expediente": _valor_visible(
+                    expediente.get("numero_expediente")
+                ),
                 "archivo": expediente.get("archivo", MENSAJE_NO_DETECTADO),
                 "juzgado": _valor_visible(expediente.get("juzgado")),
                 "fuero": _valor_visible(expediente.get("fuero")),
@@ -132,6 +139,8 @@ def _crear_tabla(
         )
 
     columnas = [
+        "caratula",
+        "numero_expediente",
         "prioridad",
         "archivo",
         "vencimiento",
@@ -144,6 +153,45 @@ def _crear_tabla(
     ]
     tabla = pd.DataFrame(filas, columns=columnas)
     return tabla.sort_values("score", ascending=False, kind="stable")
+
+
+def _normalizar_busqueda(texto: str) -> str:
+    """Normaliza un texto para buscar sin distinguir mayúsculas ni tildes."""
+    descompuesto = unicodedata.normalize("NFD", texto).casefold()
+    sin_tildes = "".join(
+        caracter
+        for caracter in descompuesto
+        if not unicodedata.combining(caracter)
+    )
+    return " ".join(sin_tildes.split())
+
+
+def _filtrar_tabla(
+    tabla: pd.DataFrame,
+    texto_busqueda: str,
+    prioridad: str,
+) -> pd.DataFrame:
+    """Filtra la tabla por texto y, opcionalmente, por prioridad."""
+    filtrada = tabla
+    busqueda = _normalizar_busqueda(texto_busqueda)
+    if busqueda:
+        columnas_busqueda = (
+            "caratula",
+            "numero_expediente",
+            "archivo",
+            "juzgado",
+        )
+        coincidencias = filtrada[list(columnas_busqueda)].apply(
+            lambda fila: busqueda
+            in _normalizar_busqueda(
+                " ".join(str(valor) for valor in fila if pd.notna(valor))
+            ),
+            axis=1,
+        )
+        filtrada = filtrada[coincidencias]
+    if prioridad != "Todas":
+        filtrada = filtrada[filtrada["prioridad"] == prioridad]
+    return filtrada
 
 
 def _colorear_fila(fila: pd.Series) -> list[str]:
@@ -200,6 +248,18 @@ def main() -> None:
 
     expedientes = listar_expedientes(RUTA_BASE_DATOS)
     tabla = _crear_tabla(expedientes, hoy)
+    texto_busqueda = st.sidebar.text_input(
+        "Buscar por carátula, número, archivo o juzgado"
+    )
+    prioridad_seleccionada = st.sidebar.selectbox(
+        "Filtrar por prioridad",
+        ("Todas", "vencido", "urgente", "atencion", "normal", "sin_plazo"),
+    )
+    tabla_filtrada = _filtrar_tabla(
+        tabla,
+        texto_busqueda,
+        prioridad_seleccionada,
+    )
     prioridades = tabla["prioridad"] if not tabla.empty else pd.Series(dtype=str)
 
     metricas = st.columns(4)
@@ -211,11 +271,21 @@ def main() -> None:
     st.subheader("Expedientes")
     if tabla.empty:
         st.info("Todavía no hay expedientes cargados.")
+    elif tabla_filtrada.empty:
+        st.info("No hay expedientes que coincidan con los filtros.")
     else:
-        tabla_visible = tabla.drop(columns=["score"])
+        tabla_visible = tabla_filtrada.drop(columns=["score"])
         st.dataframe(
             tabla_visible.style.apply(_colorear_fila, axis=1),
             column_config={
+                "caratula": st.column_config.TextColumn(
+                    "carátula",
+                    width="large",
+                ),
+                "numero_expediente": st.column_config.TextColumn(
+                    "número de expediente",
+                    width="medium",
+                ),
                 "juzgado": st.column_config.TextColumn(
                     "juzgado",
                     width="small",

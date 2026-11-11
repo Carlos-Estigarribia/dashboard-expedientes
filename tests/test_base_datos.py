@@ -1,5 +1,6 @@
 """Pruebas de persistencia SQLite con bases temporales."""
 
+import sqlite3
 from pathlib import Path
 
 from dashboard_expedientes.base_datos import (
@@ -25,6 +26,8 @@ def test_guardar_y_actualizar_archivo_sin_duplicarlo(tmp_path: Path) -> None:
     """Actualiza los campos de un archivo conservando una sola fila."""
     ruta = tmp_path / "expedientes.db"
     campos_iniciales = {
+        "caratula": "PARTE SINTÉTICA c/ OTRA PARTE",
+        "numero_expediente": "AB 1234/2026",
         "juzgado": "Juzgado de prueba",
         "fuero": "Civil",
         "fecha_escrito": "2026-11-01",
@@ -33,6 +36,8 @@ def test_guardar_y_actualizar_archivo_sin_duplicarlo(tmp_path: Path) -> None:
         "no_detectados": ["fecha_providencia"],
     }
     campos_actualizados = {
+        "caratula": "CARÁTULA ACTUALIZADA c/ PARTE FICTICIA",
+        "numero_expediente": "4567/2026",
         "juzgado": "Juzgado actualizado",
         "fuero": "Comercial",
         "fecha_escrito": "2026-11-02",
@@ -48,6 +53,8 @@ def test_guardar_y_actualizar_archivo_sin_duplicarlo(tmp_path: Path) -> None:
     expedientes = listar_expedientes(ruta)
     assert len(expedientes) == 1
     assert expedientes[0]["id"] == identificador_inicial
+    assert expedientes[0]["caratula"] == "CARÁTULA ACTUALIZADA c/ PARTE FICTICIA"
+    assert expedientes[0]["numero_expediente"] == "4567/2026"
     assert expedientes[0]["juzgado"] == "Juzgado actualizado"
     assert expedientes[0]["fuero"] == "Comercial"
     assert expedientes[0]["fecha_escrito"] == "2026-11-02"
@@ -55,3 +62,53 @@ def test_guardar_y_actualizar_archivo_sin_duplicarlo(tmp_path: Path) -> None:
     assert expedientes[0]["plazo_dias"] == 10
     assert expedientes[0]["no_detectados"] == []
     assert "texto" not in expedientes[0]
+
+
+def test_inicializar_migra_una_base_existente_sin_perder_datos(
+    tmp_path: Path,
+) -> None:
+    """Agrega columnas nuevas y conserva los registros de una base anterior."""
+    ruta = tmp_path / "expedientes.db"
+    with sqlite3.connect(ruta) as conexion:
+        conexion.execute(
+            """
+            CREATE TABLE expedientes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                archivo TEXT NOT NULL UNIQUE,
+                juzgado TEXT,
+                fuero TEXT,
+                fecha_escrito TEXT,
+                fecha_providencia TEXT,
+                plazo_dias INTEGER,
+                no_detectados TEXT NOT NULL,
+                fecha_carga TEXT NOT NULL
+            )
+            """
+        )
+        conexion.execute(
+            """
+            INSERT INTO expedientes (
+                archivo, juzgado, fuero, fecha_escrito, fecha_providencia,
+                plazo_dias, no_detectados, fecha_carga
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "archivo_sintetico.pdf",
+                "Juzgado de prueba",
+                "Civil",
+                "2026-11-01",
+                None,
+                5,
+                "[]",
+                "2026-11-01T10:00:00-03:00",
+            ),
+        )
+
+    expedientes = listar_expedientes(ruta)
+
+    assert len(expedientes) == 1
+    assert expedientes[0]["archivo"] == "archivo_sintetico.pdf"
+    assert expedientes[0]["juzgado"] == "Juzgado de prueba"
+    assert expedientes[0]["caratula"] is None
+    assert expedientes[0]["numero_expediente"] is None
