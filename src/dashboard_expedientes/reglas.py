@@ -22,18 +22,27 @@ def _sin_tildes(texto: str) -> str:
     )
 
 
+_PATRON_JUZGADO = re.compile(
+    r"\bjuzgado\b"
+    r"(?:\s+nacional)?"
+    r"(?:\s+de)?"
+    r"(?:\s+(?:1ra|1[º°]|primera)\s+instancia)?"
+    r"(?:\s+en\s+lo)?"
+    r"\s+(?:del\s+trabajo|civil(?:\s+y\s+comercial)?|comercial|laboral|"
+    r"penal|federal|contencioso\s+administrativo|familia)"
+    r"\s*(?:(?:n\s*(?:[°º]|ro\.?)|nro\.?)\s*)?\d+\b",
+    flags=re.IGNORECASE,
+)
+
+
 def extraer_juzgado(texto: str) -> str | None:
-    """Extrae el nombre del juzgado hasta su número y el departamento si figura."""
+    """Extrae el nombre del juzgado hasta su número, conservando su escritura."""
     normalizado = _normalizar_texto(texto)
-    coincidencia = re.search(
-        r"\bjuzgado\b.*?\bn\s*[°º]\s*\d+",
-        normalizado,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
+    coincidencia = _PATRON_JUZGADO.search(_sin_tildes(normalizado))
     if coincidencia is None:
         return None
 
-    juzgado = coincidencia.group(0)
+    juzgado = normalizado[coincidencia.start() : coincidencia.end()]
     resto = normalizado[coincidencia.end() :]
     departamento = re.match(
         r"\s*[-–—]\s*Departamento\s+Judicial\s+de\s+([^\n,;.!?]+)",
@@ -47,46 +56,80 @@ def extraer_juzgado(texto: str) -> str | None:
 
 
 def extraer_fuero(texto: str) -> str | None:
-    """Deriva el fuero de la frase «en lo ...» del nombre del juzgado."""
+    """Deriva un fuero permitido de la frase «en lo ...» o del juzgado."""
     juzgado = extraer_juzgado(texto)
     if juzgado is None:
         return None
 
-    coincidencia = re.search(
-        r"\ben\s+lo\s+(.+?)\s+n\s*[°º]\s*\d+",
-        juzgado,
-        flags=re.IGNORECASE,
+    juzgado_sin_tildes = _sin_tildes(juzgado)
+    patron_fueros = (
+        ("civil y comercial", "Civil y Comercial"),
+        ("contencioso administrativo", "Contencioso Administrativo"),
+        ("civil", "Civil"),
+        ("comercial", "Comercial"),
+        ("laboral", "Laboral"),
+        ("penal", "Penal"),
+        ("federal", "Federal"),
+        ("familia", "Familia"),
     )
-    if coincidencia is None:
-        return None
 
-    palabras = coincidencia.group(1).split()
-    return " ".join(
-        palabra.lower() if palabra.casefold() == "y" else palabra.capitalize()
-        for palabra in palabras
-    )
+    if re.search(r"\bdel\s+trabajo\b", juzgado_sin_tildes, flags=re.IGNORECASE):
+        return "Laboral"
+
+    for frase in (r"\ben\s+lo\s+", r"\bjuzgado\b\s+"):
+        inicio = re.search(frase, juzgado_sin_tildes, flags=re.IGNORECASE)
+        if inicio is None:
+            continue
+        detalle = juzgado_sin_tildes[inicio.end() :]
+        if re.match(r"del\s+trabajo\b", detalle, flags=re.IGNORECASE):
+            return "Laboral"
+        for patron, fuero in patron_fueros:
+            if re.match(rf"{patron}\b", detalle, flags=re.IGNORECASE):
+                return fuero
+    return None
 
 
 def extraer_caratula(texto: str) -> str | None:
-    """Extrae la carátula de las primeras líneas, sin etiquetas de encabezado."""
-    lineas = _normalizar_texto(texto).splitlines()[:10]
+    """Extrae la carátula, sin comillas, prefijos de expediente ni etiquetas."""
+    lineas = _normalizar_texto(texto).splitlines()[:12]
     for indice, linea in enumerate(lineas):
-        coincidencia = re.search(r"\s+c/\s+", linea, flags=re.IGNORECASE)
+        linea = _limpiar_prefijo_caratula(linea)
+        coincidencia = re.search(
+            r"(?<![^\s\"'“”‘’])c\s*/\s*",
+            linea,
+            flags=re.IGNORECASE,
+        )
         if coincidencia is None:
             continue
 
+        if coincidencia.start() == 0 and indice > 0:
+            linea_anterior = _limpiar_prefijo_caratula(lineas[indice - 1])
+            if not re.match(
+                r"(?:poder\s+judicial|juzgado|providencia|expediente|expte\.?)\b",
+                linea_anterior,
+                flags=re.IGNORECASE,
+            ):
+                linea = f"{linea_anterior} {linea}"
+                coincidencia = re.search(
+                    r"(?<![^\s\"'“”‘’])c\s*/\s*",
+                    linea,
+                    flags=re.IGNORECASE,
+                )
+                if coincidencia is None:
+                    continue
+
         texto_caratula = linea
         if indice + 1 < len(lineas):
-            siguiente = lineas[indice + 1]
+            siguiente = _limpiar_prefijo_caratula(lineas[indice + 1])
             resto_linea = linea[coincidencia.end() :].strip()
             tiene_objeto = re.search(
-                r"\s+s/\s+",
+                r"(?<![^\s\"'“”‘’])s\s*/\s*",
                 resto_linea,
                 flags=re.IGNORECASE,
             ) is not None
             siguiente_es_encabezado = re.match(
                 r"(?:expediente|expte\.?|nro\.?|señor|señora|sr\.|sra\.|juez|"
-                r"autos|car[aá]tula|i\.)\b",
+                r"autos|car[aá]tula|juzgado|providencia|i\.)\b",
                 siguiente,
                 flags=re.IGNORECASE,
             )
@@ -95,8 +138,17 @@ def extraer_caratula(texto: str) -> str | None:
                 siguiente,
                 flags=re.IGNORECASE,
             )
+            linea_termina_separador = re.search(
+                r"(?:c|s)\s*/\s*[\"'“”‘’]?$",
+                linea,
+                flags=re.IGNORECASE,
+            )
             if siguiente_es_encabezado is None and (
-                not tiene_objeto or siguiente_continua_objeto is not None
+                not tiene_objeto
+                or siguiente_continua_objeto is not None
+                or linea_termina_separador is not None
+                or siguiente.casefold().startswith("s/")
+                or siguiente.casefold().startswith("s /")
             ):
                 texto_caratula = f"{texto_caratula} {siguiente}"
 
@@ -112,7 +164,11 @@ def extraer_caratula(texto: str) -> str | None:
             actor = actor[etiquetas[-1].end() :].strip()
 
         resto = texto_caratula[coincidencia.end() :].strip()
-        objeto = re.search(r"\s+s/\s+", resto, flags=re.IGNORECASE)
+        objeto = re.search(
+            r"(?<![^\s\"'“”‘’])s\s*/\s*",
+            resto,
+            flags=re.IGNORECASE,
+        )
         if objeto is None:
             demandado = resto
             caratula = f"{actor} c/ {demandado}"
@@ -122,23 +178,60 @@ def extraer_caratula(texto: str) -> str | None:
             caratula = f"{actor} c/ {demandado} s/ {nombre_objeto}"
 
         if actor and demandado and (objeto is None or nombre_objeto):
-            return re.sub(r"\s+", " ", caratula).strip()
+            caratula = re.sub(r"\b\d{3,7}/\d{4}\s*$", "", caratula).strip()
+            caratula = re.sub(r"\s+", " ", caratula).strip()
+            return caratula.translate(str.maketrans("", "", "\"'“”‘’«»"))
     return None
 
 
+def _limpiar_prefijo_caratula(linea: str) -> str:
+    """Quita prefijos de expediente, etiquetas y comillas de un renglón."""
+    linea = linea.strip().translate(str.maketrans("", "", "\"'“”‘’«»"))
+    linea = re.sub(
+        r"^(?:expediente|expte\.?)\s+(?:n\s*(?:[°º]|ro\.?)\s*)?"
+        r"\d{3,7}/\d{4}\s*[-–—:]\s*",
+        "",
+        linea,
+        flags=re.IGNORECASE,
+    )
+    linea = re.sub(
+        r"^(?:autos|car[aá]tula)\s*:\s*",
+        "",
+        linea,
+        flags=re.IGNORECASE,
+    )
+    return linea.strip()
+
+
 _PATRON_NUMERO_EXPEDIENTE = re.compile(
-    r"\b(?:expediente|expte\.?|nro\.?\s+de\s+causa|"
-    r"n(?:ro|u|ú)mero\.?\s+de\s+causa)\s*[:\-]?\s*"
-    r"(?:n[°ºo]\s*)?"
+    r"\b(?:(?:expediente|expte\.?)\s*"
+    r"(?:(?:n\s*(?:[°º]|ro\.?)|nro\.?)\s*)?|"
+    r"nro\.?\s+de\s+causa|n(?:ro|u|ú)mero\.?\s+de\s+causa)"
+    r"\s*[:\-]?\s*"
     r"(?P<numero>(?:[A-Z]{1,6}\s+)?\d[\d.-]*/\d{4}|[A-Z]{1,6}-\d+-\d{4})\b",
     flags=re.IGNORECASE,
 )
 
 
 def extraer_numero_expediente(texto: str) -> str | None:
-    """Extrae el número de expediente con su prefijo y año, si está indicado."""
-    coincidencia = _PATRON_NUMERO_EXPEDIENTE.search(_normalizar_texto(texto))
+    """Extrae un número rotulado o el número al final de la carátula."""
+    normalizado = _normalizar_texto(texto)
+    coincidencia = _PATRON_NUMERO_EXPEDIENTE.search(normalizado)
     if coincidencia is None:
+        lineas = normalizado.splitlines()
+        for indice, linea in enumerate(lineas):
+            if re.search(
+                r"(?<![^\s\"'“”‘’])c\s*/",
+                linea,
+                flags=re.IGNORECASE,
+            ):
+                for candidata in lineas[indice : indice + 3]:
+                    numero = re.search(
+                        r"(?P<numero>\d{3,7}/\d{4})\s*[\"'“”‘’]*$",
+                        candidata,
+                    )
+                    if numero is not None:
+                        return numero.group("numero")
         return None
     return coincidencia.group("numero")
 
@@ -174,7 +267,8 @@ def _fecha_de_linea(linea: str) -> str | None:
     linea = _sin_tildes(linea)
     coincidencia = re.fullmatch(
         rf"\s*(?:[^\W\d_][\w .'-]*,\s*)?"
-        rf"(?P<fecha>{_PATRON_FECHA.pattern})\.?\s*",
+        rf"(?P<fecha>{_PATRON_FECHA.pattern})"
+        rf"\s*(?:\.\s*-\s*(?:[A-Za-z]{{1,6}}|XXX))?\.?\s*",
         linea,
         flags=re.IGNORECASE,
     )
@@ -200,10 +294,57 @@ def _fecha_de_linea(linea: str) -> str | None:
         return None
 
 
+def _fecha_providencia_de_encabezado(
+    lineas: list[str],
+) -> tuple[int, str] | None:
+    """Busca una fecha judicial junto al juzgado y antes del texto principal."""
+    indice_juzgado = next(
+        (
+            indice
+            for indice, linea in enumerate(lineas)
+            if re.search(r"\bjuzgado\b", linea, flags=re.IGNORECASE)
+        ),
+        None,
+    )
+    if indice_juzgado is None:
+        return None
+
+    inicio = max(0, indice_juzgado - 2)
+    fin = min(len(lineas), indice_juzgado + 10)
+    for indice in range(inicio, fin):
+        linea = _sin_tildes(lineas[indice])
+        if indice > indice_juzgado and re.match(
+            r"(?:autos\s+y\s+vistos|y\s+vistos|vistos|"
+            r"por\s+presentado|atento|senor(?:a)?\s+juez|"
+            r"que\s+vengo|solicito|proveer|por\s+ello|"
+            r"resuelvo|notifiquese)\b",
+            linea,
+            flags=re.IGNORECASE,
+        ):
+            break
+        if not re.match(r"^[^\W\d_][\w .'-]*,\s*\d{1,2}\s+de\s+", linea):
+            continue
+        fecha = _fecha_de_linea(lineas[indice])
+        if fecha is not None:
+            return indice, fecha
+    return None
+
+
 def extraer_fecha_escrito(texto: str) -> str | None:
-    """Extrae la primera fecha completa que aparece en una línea de firma."""
+    """Extrae la fecha completa más cercana al final del escrito."""
     lineas = _normalizar_texto(texto).splitlines()
-    for linea in lineas:
+    fechas_providencia: set[int] = set()
+    encabezado = _fecha_providencia_de_encabezado(lineas)
+    if encabezado is not None:
+        fechas_providencia.add(encabezado[0])
+    for indice, linea in enumerate(lineas[:-1]):
+        if linea.rstrip(":").casefold() == "providencia":
+            fechas_providencia.add(indice + 1)
+
+    for indice in range(len(lineas) - 1, -1, -1):
+        if indice in fechas_providencia:
+            continue
+        linea = lineas[indice]
         fecha = _fecha_de_linea(linea)
         if fecha is not None:
             return fecha
@@ -211,8 +352,12 @@ def extraer_fecha_escrito(texto: str) -> str | None:
 
 
 def extraer_fecha_providencia(texto: str) -> str | None:
-    """Extrae la fecha de la línea inmediatamente posterior a PROVIDENCIA."""
+    """Extrae la fecha del encabezado judicial o la posterior a PROVIDENCIA."""
     lineas = _normalizar_texto(texto).splitlines()
+    encabezado = _fecha_providencia_de_encabezado(lineas)
+    if encabezado is not None:
+        return encabezado[1]
+
     for indice, linea in enumerate(lineas[:-1]):
         if linea.rstrip(":").casefold() == "providencia":
             return _fecha_de_linea(lineas[indice + 1])

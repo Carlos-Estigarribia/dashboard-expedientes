@@ -37,5 +37,25 @@
     "fecha_providencia": null,
     "plazo_dias": 10,
     "tipo_plazo": "traslado de la demanda"
+  },
+  {
+    "archivo": "ejecucion_expensas_civil80.pdf",
+    "fuero": "Civil",
+    "juzgado": "JUZGADO CIVIL 80",
+    "caratula": "CONS. DE PROP. CALLE EJEMPLO N° 123 E/CALLE 1 Y CALLE 2 c/DEMANDADO FICTICIO, RAMÓN s/EJECUCIÓN DE EXPENSAS",
+    "numero_expediente": "99999/2025",
+    "fecha_escrito": null,
+    "fecha_providencia": null,
+    "plazo_dias": null
+  },
+  {
+    "archivo": "providencia_laboral_juzgado72.pdf",
+    "fuero": "Laboral",
+    "juzgado": "JUZGADO NACIONAL DE 1RA INSTANCIA DEL TRABAJO NRO. 72",
+    "caratula": "ACTOR FICTICIO, JUAN c/ DEMANDADA FICTICIA S.A. Y OTROS s/DESPIDO",
+    "numero_expediente": "99999/2023",
+    "fecha_escrito": null,
+    "fecha_providencia": "2024-03-14",
+    "plazo_dias": 3
   }
 ]

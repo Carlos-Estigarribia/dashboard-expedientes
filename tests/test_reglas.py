@@ -31,14 +31,16 @@ def _cargar_esperados() -> list[dict[str, object]]:
 
 
 def _normalizar_comparacion(texto: str) -> str:
-    """Normaliza tildes, mayúsculas y espacios para comparar texto."""
+    """Normaliza tildes, comillas, barras y espacios para comparar texto."""
     descompuesto = unicodedata.normalize("NFD", texto).casefold()
     sin_tildes = "".join(
         caracter
         for caracter in descompuesto
         if not unicodedata.combining(caracter)
     )
-    return re.sub(r"\s+", " ", sin_tildes).strip()
+    sin_comillas = re.sub(r"[\"'“”‘’«»]", "", sin_tildes)
+    sin_espacios_barra = re.sub(r"\s*/\s*", "/", sin_comillas)
+    return re.sub(r"\s+", " ", sin_espacios_barra).strip()
 
 
 @pytest.mark.parametrize(
@@ -52,27 +54,35 @@ def test_extraer_campos_de_muestras(esperado: dict[str, object]) -> None:
     texto = extraer_texto(str(ruta_pdf))["texto"]
     campos = extraer_campos(texto)
 
-    juzgado = campos["juzgado"]
-    assert isinstance(juzgado, str)
-    assert _normalizar_comparacion(juzgado) == _normalizar_comparacion(
-        str(esperado["juzgado"])
-    )
-
-    fuero = campos["fuero"]
-    assert isinstance(fuero, str)
-    assert _normalizar_comparacion(fuero) in _normalizar_comparacion(
-        str(esperado["fuero"])
-    )
+    for campo in ("juzgado", "fuero"):
+        valor = campos[campo]
+        valor_esperado = esperado[campo]
+        if valor_esperado is None:
+            assert valor is None
+        elif campo == "fuero":
+            assert isinstance(valor, str)
+            assert _normalizar_comparacion(valor) in _normalizar_comparacion(
+                str(valor_esperado)
+            )
+        else:
+            assert isinstance(valor, str)
+            assert _normalizar_comparacion(valor) == _normalizar_comparacion(
+                str(valor_esperado)
+            )
 
     for campo in ("fecha_escrito", "fecha_providencia", "plazo_dias"):
         assert campos[campo] == esperado[campo]
 
     for campo in ("caratula", "numero_expediente"):
         valor = campos[campo]
-        assert isinstance(valor, str)
-        assert _normalizar_comparacion(valor) == _normalizar_comparacion(
-            str(esperado[campo])
-        )
+        valor_esperado = esperado[campo]
+        if valor_esperado is None:
+            assert valor is None
+        else:
+            assert isinstance(valor, str)
+            assert _normalizar_comparacion(valor) == _normalizar_comparacion(
+                str(valor_esperado)
+            )
 
     detectados = (
         "caratula",
@@ -103,6 +113,52 @@ def test_extraer_juzgado_y_fuero_con_saltos_y_variantes_de_formato() -> None:
 
 
 @pytest.mark.parametrize(
+    "juzgado",
+    [
+        "JUZGADO CIVIL 80",
+        "JUZGADO NACIONAL DE 1RA INSTANCIA DEL TRABAJO NRO. 72",
+        "JUZGADO Nacional de 1º instancia en lo Civil N° 45",
+        "Juzgado Nacional de Primera Instancia en lo Comercial Nº 12",
+        "JUZGADO NACIONAL DE PRIMERA INSTANCIA EN LO CIVIL 45",
+    ],
+)
+def test_extraer_juzgado_reconoce_variantes_de_denominacion(
+    juzgado: str,
+) -> None:
+    """Reconoce juzgados con variantes de instancia y número."""
+    assert extraer_juzgado(juzgado) == juzgado
+
+
+@pytest.mark.parametrize(
+    ("juzgado", "fuero"),
+    [
+        ("JUZGADO CIVIL 80", "Civil"),
+        ("JUZGADO COMERCIAL 12", "Comercial"),
+        ("JUZGADO LABORAL 15", "Laboral"),
+        ("JUZGADO PENAL 4", "Penal"),
+        ("JUZGADO FEDERAL 6", "Federal"),
+        ("JUZGADO EN LO CONTENCIOSO ADMINISTRATIVO 3", "Contencioso Administrativo"),
+        ("JUZGADO FAMILIA 2", "Familia"),
+        (
+            "JUZGADO NACIONAL DE 1RA INSTANCIA DEL TRABAJO NRO. 72",
+            "Laboral",
+        ),
+    ],
+)
+def test_extraer_fuero_usa_la_lista_permitida(
+    juzgado: str,
+    fuero: str,
+) -> None:
+    """Deriva el fuero de un encabezado reconocido y normaliza Trabajo."""
+    assert extraer_fuero(juzgado) == fuero
+
+
+def test_extraer_fuero_rechaza_fuero_que_no_esta_en_la_lista() -> None:
+    """No infiere un fuero fuera de la lista cerrada."""
+    assert extraer_fuero("JUZGADO ELECTORAL 8") is None
+
+
+@pytest.mark.parametrize(
     ("texto", "esperado"),
     [
         (
@@ -128,9 +184,59 @@ def test_extraer_caratula(texto: str, esperado: str | None) -> None:
 @pytest.mark.parametrize(
     ("texto", "esperado"),
     [
+        (
+            "ACTOR FICTICIO c/DEMANDADO FICTICIO s/EJECUCIÓN",
+            "ACTOR FICTICIO c/ DEMANDADO FICTICIO s/ EJECUCIÓN",
+        ),
+        (
+            "ACTOR FICTICIO c / DEMANDADO FICTICIO s / DESPIDO",
+            "ACTOR FICTICIO c/ DEMANDADO FICTICIO s/ DESPIDO",
+        ),
+        (
+            "Expte. Nº 99999/2023 - “ACTOR FICTICIO c/ DEMANDADA FICTICIA s/DESPIDO”",
+            "ACTOR FICTICIO c/ DEMANDADA FICTICIA s/ DESPIDO",
+        ),
+        (
+            "“ACTOR FICTICIO c/ DEMANDADA FICTICIA\ns / DESPIDO”",
+            "ACTOR FICTICIO c/ DEMANDADA FICTICIA s/ DESPIDO",
+        ),
+        (
+            "ACTOR FICTICIO, JUAN\nc/ DEMANDADA FICTICIA s/DESPIDO",
+            "ACTOR FICTICIO, JUAN c/ DEMANDADA FICTICIA s/ DESPIDO",
+        ),
+        (
+            "CONS. CALLE FICTICIA E/CALLE 1 Y CALLE 2 "
+            "c/DEMANDADO FICTICIO s/EJECUCIÓN",
+            "CONS. CALLE FICTICIA E/CALLE 1 Y CALLE 2 "
+            "c/ DEMANDADO FICTICIO s/ EJECUCIÓN",
+        ),
+        ("ACTOR FICTICIO E/DEMANDADA s/OBJETO", None),
+    ],
+)
+def test_extraer_caratula_reconoce_variantes_de_escritura(
+    texto: str,
+    esperado: str | None,
+) -> None:
+    """Extrae carátulas con separadores, comillas y renglones variables."""
+    assert extraer_caratula(texto) == esperado
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
         ("Expediente N° 48213/2026", "48213/2026"),
+        ("Expte. Nº 99999/2023", "99999/2023"),
         ("Expte. COM 31870/2026", "COM 31870/2026"),
         ("Nro. de causa: LZ-9921-2026", "LZ-9921-2026"),
+        ("Autos: ACTOR FICTICIO c/DEMANDADO FICTICIO 123/2024", "123/2024"),
+        (
+            "ACTOR FICTICIO c/DEMANDADO FICTICIO s/OBJETO\n12345/2024",
+            "12345/2024",
+        ),
+        (
+            "ACTOR FICTICIO\nc/DEMANDADO FICTICIO s/OBJETO\n12345/2024",
+            "12345/2024",
+        ),
         ("Sin número de causa", None),
     ],
 )
@@ -139,8 +245,8 @@ def test_extraer_numero_expediente(texto: str, esperado: str | None) -> None:
     assert extraer_numero_expediente(texto) == esperado
 
 
-def test_fecha_escrito_ignora_parrafos_y_fechas_incompletas() -> None:
-    """Solo acepta fechas completas en líneas propias o encabezadas por un lugar."""
+def test_fecha_escrito_toma_fecha_completa_del_final() -> None:
+    """Ignora fechas en párrafos y prefiere la fecha completa final."""
     texto = (
         "El hecho ocurrió el 2 de febrero de 2026.\n"
         "febrero de 2026\n"
@@ -148,7 +254,19 @@ def test_fecha_escrito_ignora_parrafos_y_fechas_incompletas() -> None:
         "Ciudad, 29/10/2026"
     )
 
-    assert extraer_fecha_escrito(texto) == "2026-11-03"
+    assert extraer_fecha_escrito(texto) == "2026-10-29"
+
+
+def test_fecha_escrito_no_inventa_dia_y_toma_la_fecha_final() -> None:
+    """Ignora fechas sin día y elige la fecha de firma al final."""
+    texto = (
+        "Buenos Aires, de diciembre de 2025\n"
+        "Texto del escrito\n"
+        "CABA, 14 de marzo de 2024.- ABC"
+    )
+
+    assert extraer_fecha_escrito(texto) == "2024-03-14"
+    assert extraer_fecha_escrito("Buenos Aires, de diciembre de 2025") is None
 
 
 def test_fecha_providencia_se_toma_de_la_linea_siguiente() -> None:
@@ -160,6 +278,19 @@ def test_fecha_providencia_se_toma_de_la_linea_siguiente() -> None:
     assert extraer_fecha_providencia("Providencia\nsin fecha") is None
 
 
+def test_fecha_providencia_reconoce_fecha_del_encabezado_judicial() -> None:
+    """Clasifica como providencia la fecha próxima al juzgado."""
+    texto = (
+        "JUZGADO NACIONAL DE 1RA INSTANCIA DEL TRABAJO NRO. 72\n"
+        "Buenos Aires, 14 de marzo de 2024.- XXX\n"
+        "AUTOS Y VISTOS:\n"
+        "Texto principal"
+    )
+
+    assert extraer_fecha_providencia(texto) == "2024-03-14"
+    assert extraer_fecha_escrito(texto) is None
+
+
 @pytest.mark.parametrize(
     ("texto", "esperado"),
     [
@@ -169,6 +300,9 @@ def test_fecha_providencia_se_toma_de_la_linea_siguiente() -> None:
         ),
         ("Deberá cumplir dentro del plazo de cinco (5) días hábiles.", 5),
         ("Se concede el plazo de veinticinco días.", 25),
+        ("Deberá cumplir dentro del plazo de tres días.", 3),
+        ("Se concede por el plazo de quince (15) días.", 15),
+        ("Cumpla en el plazo de cinco días hábiles.", 5),
         ("No se indica término.", None),
     ],
 )

@@ -79,3 +79,10 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 - Se agregó la raíz del proyecto a `sys.path` antes de importar `scripts.clasificar_pdfs`, para permitir la ejecución directa del evaluador.
 - El CSV ahora guarda el nombre real del PDF en `archivo`; el conteo `todos_los_campos` considera únicamente los siete campos de detección. No se imprimen ni guardan valores extraídos.
 - Se actualizaron las pruebas para verificar estos comportamientos; no se ejecutó el evaluador sobre `data/`.
+
+## 2026-11-14 — Variantes de extracción de escritos
+
+- Se ampliaron las reglas para reconocer nombres de juzgados, fueros permitidos, carátulas en uno o dos renglones, números de expediente rotulados o al final de la carátula, fechas de providencia en el encabezado y plazos escritos en letras.
+- Se agregaron a `samples/esperados.json` las expectativas de los dos nuevos escritos, sin modificar las entradas existentes.
+- Se incorporaron casos sintéticos a las pruebas para las variantes de formato y valores ausentes; los cinco PDF de `samples/` pasan la validación.
+- Validación: suite completa, 82 pruebas aprobadas. No se leyó contenido de `data/`.
