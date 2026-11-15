@@ -82,7 +82,22 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 
 ## 2026-11-14 — Variantes de extracción de escritos
 
+- Motivo: la evaluación sobre 9 escritos reales de desarrollo detectó la fecha del escrito en 0, el fuero en 2, el número de expediente en 3 y el juzgado en 5. El análisis de tres documentos (con los datos personales reemplazados) mostró formatos no contemplados: encabezado "JUZGADO CIVIL 80", carátula en dos renglones con "c/" y "s/" con o sin espacios, fecha sin día, y una resolución judicial con la fecha en el encabezado y el plazo escrito en letras.
 - Se ampliaron las reglas para reconocer nombres de juzgados, fueros permitidos, carátulas en uno o dos renglones, números de expediente rotulados o al final de la carátula, fechas de providencia en el encabezado y plazos escritos en letras.
-- Se agregaron a `samples/esperados.json` las expectativas de los dos nuevos escritos, sin modificar las entradas existentes.
+- Decisión: la fecha al comienzo de un documento, debajo del encabezado del juzgado, se toma como fecha de providencia (acto del tribunal) y no como fecha del escrito.
+- Decisión: una fecha sin día no se completa; el campo queda sin detectar para que lo revise el abogado.
+- Se generaron dos escritos sintéticos que replican esos formatos con datos inventados, y se agregaron a `samples/esperados.json` sin modificar las entradas existentes.
 - Se incorporaron casos sintéticos a las pruebas para las variantes de formato y valores ausentes; los cinco PDF de `samples/` pasan la validación.
 - Validación: suite completa, 82 pruebas aprobadas. No se leyó contenido de `data/`.
+- Resultado sobre los escritos reales de desarrollo (9 documentos), primera y segunda evaluación: juzgado 5 → 8; fuero 2 → 8; fecha del escrito 0 → 0; fecha de providencia 0 → 0; plazo 3 → 3; carátula 7 → 8; número de expediente 3 → 3; documentos con todos los campos detectados 0 → 0.
+- Lectura: la mejora en juzgado, fuero y carátula es parcialmente atribuible al ajuste con tres documentos de este mismo grupo, por lo que no prueba que las reglas generalicen; eso se mide con los escritos de prueba. Las fechas y el número no mejoraron. Hipótesis: en los PDF reales el texto extraído tiene un orden o formato distinto del de los escritos sintéticos. Se prepara un diagnóstico que muestra solo la estructura enmascarada del texto para confirmarlo.
+- Observación de método: la métrica "todos los campos" no puede superar 0, porque exige las dos fechas a la vez y un documento suele tener una sola. Para la medición final se reemplaza por "campos esenciales" (juzgado, fuero, carátula, número y al menos una de las dos fechas).
+
+
+
+## 2026-11-14 — Diagnóstico enmascarado del formato PDF
+
+- Se agregó `scripts/diagnostico_formato.py`, que muestra las primeras 20 y últimas 10 líneas extraídas de un PDF con letras y dígitos enmascarados, preservando únicamente palabras autorizadas.
+- La salida conserva la numeración real de las líneas y el total; los errores se notifican con un mensaje genérico, sin ruta ni detalle original, y no se guardan archivos.
+- Se agregaron pruebas con los PDF de `samples/` para verificar que nombres, números de expediente y fechas completas no aparecen sin enmascarar.
+- No se ejecutó sobre `data/`.
