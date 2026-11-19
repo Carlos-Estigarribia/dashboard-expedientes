@@ -45,7 +45,7 @@ def evaluar_directorio(directorio: Path) -> dict[str, int]:
             **{campo: 0 for campo in COLUMNAS},
             "documentos_procesados": 0,
             "errores": 0,
-            "todos_los_campos": 0,
+            "campos_esenciales": 0,
         }
     )
     ruta_csv = directorio / "evaluacion.csv"
@@ -86,8 +86,15 @@ def evaluar_directorio(directorio: Path) -> dict[str, int]:
             escritor.writerow(fila)
             conteos["archivo"] += 1
             conteos["documentos_procesados"] += 1
-            conteos["todos_los_campos"] += int(
-                all(fila[columna] == "si" for columna in CAMPOS_EXTRAIDOS)
+            conteos["campos_esenciales"] += int(
+                all(
+                    campos[campo] is not None
+                    for campo in ("juzgado", "fuero", "caratula", "numero_expediente")
+                )
+                and any(
+                    campos[campo] is not None
+                    for campo in ("fecha_escrito", "fecha_providencia")
+                )
             )
 
     return dict(conteos)
@@ -99,7 +106,7 @@ def mostrar_conteos(conteos: dict[str, int]) -> None:
     print(f"Errores: {conteos.get('errores', 0)}")
     for campo in COLUMNAS:
         print(f"Campo {campo}: {conteos.get(campo, 0)}")
-    print(f"Todos los campos: {conteos.get('todos_los_campos', 0)}")
+    print(f"Campos esenciales: {conteos.get('campos_esenciales', 0)}")
 
 
 def main(argumentos: list[str] | None = None) -> None:

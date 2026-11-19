@@ -54,14 +54,19 @@ def test_evalua_muestras_sin_guardar_datos_extraidos(
     assert conteos["archivo"] == len(filas)
     assert conteos["documentos_procesados"] == len(rutas_muestra)
     assert conteos["errores"] == 1
-    assert conteos["todos_los_campos"] == sum(
+    assert conteos["campos_esenciales"] == sum(
         all(
             fila[campo] == "si"
-            for campo in COLUMNAS
-            if campo != "archivo"
+            for campo in ("juzgado", "fuero", "caratula", "numero_expediente")
+        )
+        and any(
+            fila[campo] == "si"
+            for campo in ("fecha_escrito", "fecha_providencia")
         )
         for fila in filas
     )
+    assert "Campos esenciales:" in salida
+    assert "Todos los campos:" not in salida
     assert "00_invalido.pdf" not in salida + contenido_csv
     assert "ignorado.pdf" not in salida + contenido_csv
     assert all(ruta.name not in salida for ruta in rutas_muestra)

@@ -57,5 +57,15 @@
     "fecha_escrito": null,
     "fecha_providencia": "2024-03-14",
     "plazo_dias": 3
+  },
+  {
+    "archivo": "providencia_civil_numero_aparte.pdf",
+    "fuero": "Civil",
+    "juzgado": "JUZGADO CIVIL 99",
+    "numero_expediente": "99999/2025",
+    "caratula": "CONS. DE PROP. CALLE EJEMPLO 123/125 E/CALLE 1 Y AV. FICTICIA c/ DEMANDADO, NOMBRE FICTICIO s/EJECUCION DE EXPENSAS",
+    "fecha_escrito": null,
+    "fecha_providencia": null,
+    "plazo_dias": 5
   }
 ]

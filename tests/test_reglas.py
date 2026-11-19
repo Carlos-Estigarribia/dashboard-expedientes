@@ -221,6 +221,27 @@ def test_extraer_caratula_reconoce_variantes_de_escritura(
     assert extraer_caratula(texto) == esperado
 
 
+def test_extraer_caratula_unifica_hasta_tres_renglones() -> None:
+    """Une actor, demandado y objeto aunque la carátula siga al número."""
+    texto = (
+        "JUZGADO CIVIL 99\n"
+        "99999/2025\n"
+        "“CONS. DE PROP. CALLE EJEMPLO 123/125 E/CALLE 1 Y\n"
+        "AV. FICTICIA c/ DEMANDADO, NOMBRE FICTICIO s\n"
+        "/EJECUCION DE EXPENSAS”"
+    )
+
+    assert extraer_caratula(texto) == (
+        "CONS. DE PROP. CALLE EJEMPLO 123/125 E/CALLE 1 Y "
+        "AV. FICTICIA c/ DEMANDADO, NOMBRE FICTICIO s/ EJECUCION DE EXPENSAS"
+    )
+    assert extraer_caratula(
+        "JUZGADO CIVIL 99\n"
+        "99999/2025\n"
+        "ACTOR FICTICIO c/ DEMANDADO FICTICIO s/ OBJETO"
+    ) == "ACTOR FICTICIO c/ DEMANDADO FICTICIO s/ OBJETO"
+
+
 @pytest.mark.parametrize(
     ("texto", "esperado"),
     [
@@ -243,6 +264,45 @@ def test_extraer_caratula_reconoce_variantes_de_escritura(
 def test_extraer_numero_expediente(texto: str, esperado: str | None) -> None:
     """Reconoce números de expediente con y sin prefijo jurisdiccional."""
     assert extraer_numero_expediente(texto) == esperado
+
+
+def test_extraer_numero_sin_rotulo_en_linea_propia_y_antes_de_caratula() -> None:
+    """Reconoce el número aislado al inicio e ignora líneas de códigos."""
+    texto = (
+        "JUZGADO CIVIL 99\n"
+        "#99999999#999999999#\n"
+        "99999/2025\n"
+        "CONS. FICTICIO c/ DEMANDADO FICTICIO s/ EXPENSAS"
+    )
+
+    assert extraer_numero_expediente(texto) == "99999/2025"
+
+
+def test_extraer_numero_sin_rotulo_requiere_linea_propia_y_primeras_ocho() -> None:
+    """No toma números sueltos incrustados ni números fuera del encabezado."""
+    numero_en_parrafo = "JUZGADO CIVIL 99\nEl número es 12345/2025, en trámite."
+    numero_tardio = "\n".join(["Encabezado"] * 8 + ["12345/2025"])
+
+    assert extraer_numero_expediente(numero_en_parrafo) is None
+    assert extraer_numero_expediente(numero_tardio) is None
+
+
+@pytest.mark.parametrize(
+    ("numero", "esperado"),
+    [
+        ("123/2025", "123/2025"),
+        ("1234567/2025", "1234567/2025"),
+        ("12/2025", None),
+        ("12345678/2025", None),
+        ("12345/25", None),
+    ],
+)
+def test_numero_sin_rotulo_respeta_los_limites_de_formato(
+    numero: str,
+    esperado: str | None,
+) -> None:
+    """Acepta solo entre tres y siete dígitos y un año de cuatro cifras."""
+    assert extraer_numero_expediente(f"JUZGADO CIVIL 99\n{numero}") == esperado
 
 
 def test_fecha_escrito_toma_fecha_completa_del_final() -> None:
@@ -292,6 +352,64 @@ def test_fecha_providencia_reconoce_fecha_del_encabezado_judicial() -> None:
 
 
 @pytest.mark.parametrize(
+    ("firma", "esperado"),
+    [
+        ("Buenos Aires, 14 de marzo de 2024.- XXX/", "2024-03-14"),
+        ("Buenos Aires, 14 de marzo de 2024.-\nABCD", "2024-03-14"),
+        ("Buenos Aires, de septiembre de 2025.- XXX", None),
+    ],
+)
+def test_fecha_providencia_en_encabezado_despues_de_caratula(
+    firma: str,
+    esperado: str | None,
+) -> None:
+    """Reconoce la fecha encabezada en el documento sin completar días ausentes."""
+    texto = (
+        "JUZGADO CIVIL 99\n"
+        "CONS. FICTICIO c/ DEMANDADO FICTICIO s/ EXPENSAS\n"
+        f"{firma}\n"
+        "Texto principal de la providencia"
+    )
+
+    assert extraer_fecha_providencia(texto) == esperado
+
+
+def test_fecha_providencia_no_toma_buenos_aires_de_un_parrafo() -> None:
+    """No interpreta una mención a Buenos Aires dentro de un párrafo como fecha."""
+    texto = (
+        "JUZGADO CIVIL 99\n"
+        "El domicilio constituido se encuentra en Buenos Aires, "
+        "14 de marzo de 2024."
+    )
+
+    assert extraer_fecha_providencia(texto) is None
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Señor Juez\nComparece PERSONA FICTICIA por derecho propio.",
+        "PERSONA FICTICIA\nSolicita se provea su presentación.",
+    ],
+)
+def test_escrito_de_parte_sin_encabezado_no_infiere_campos(
+    texto: str,
+) -> None:
+    """Deja sin detectar los campos del encabezado en escritos de parte."""
+    campos = extraer_campos(texto)
+
+    for campo in (
+        "juzgado",
+        "fuero",
+        "caratula",
+        "numero_expediente",
+        "fecha_escrito",
+        "fecha_providencia",
+    ):
+        assert campos[campo] is None
+
+
+@pytest.mark.parametrize(
     ("texto", "esperado"),
     [
         (
@@ -303,6 +421,7 @@ def test_fecha_providencia_reconoce_fecha_del_encabezado_judicial() -> None:
         ("Deberá cumplir dentro del plazo de tres días.", 3),
         ("Se concede por el plazo de quince (15) días.", 15),
         ("Cumpla en el plazo de cinco días hábiles.", 5),
+        ("Cumpla en el plazo de cinco\n días hábiles.", 5),
         ("No se indica término.", None),
     ],
 )

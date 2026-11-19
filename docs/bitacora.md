@@ -101,3 +101,29 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 - La salida conserva la numeración real de las líneas y el total; los errores se notifican con un mensaje genérico, sin ruta ni detalle original, y no se guardan archivos.
 - Se agregaron pruebas con los PDF de `samples/` para verificar que nombres, números de expediente y fechas completas no aparecen sin enmascarar.
 - No se ejecutó sobre `data/`.
+
+## 2026-11-19 — Ajustes de encabezados y campos esenciales
+
+- Motivo: la segunda evaluación sobre 9 escritos reales de desarrollo mostró juzgado 8, fuero 8 y carátula 8, pero el número de expediente seguía en 3 y las fechas en 0. Un diagnóstico que imprime solo la estructura enmascarada del texto (letras y dígitos reemplazados, sin datos personales) mostró que en los documentos reales el orden de las líneas es distinto del de las muestras sintéticas: el número va en una línea propia antes de la carátula, la carátula ocupa dos o tres renglones, las iniciales de la fecha quedan en otra línea y, en las resoluciones civiles, la fecha no trae el día.
+- Se extendió la extracción del número de expediente sin rótulo, limitado a una línea propia entre las primeras ocho líneas y con entre tres y siete dígitos; se ignoran las líneas de códigos numéricos.
+- Se amplió la carátula a dos o tres renglones, incluso cuando el separador `s/` se corta entre líneas, sin conservar números ni comillas.
+- La fecha de providencia ahora reconoce encabezados fechados dentro de las primeras doce líneas, después de la carátula y con iniciales en la misma línea o en la siguiente; se evita interpretar domicilios como fechas y no se completa un día ausente.
+- Decisión: una fecha sin día no se completa ni se estima; queda sin detectar para que la revise el abogado.
+- Hallazgo: de los 9 documentos de desarrollo, 8 tienen encabezado de juzgado y 1 es un escrito de inicio sin encabezado, carátula, número ni fecha (todavía no existe la causa); en ese caso el resultado esperado es "no detectado".
+- Se agregó una prueba de escrito de parte sin encabezado y se mantuvo el reconocimiento del plazo separado entre renglones.
+- Se agregó `providencia_civil_numero_aparte.pdf` a las expectativas sin cambiar entradas existentes. La muestra laboral regenerada conserva sus valores esperados y sigue pasando.
+- El evaluador reemplazó «todos los campos» por «campos esenciales»: juzgado, fuero, carátula, número y al menos una fecha. La métrica anterior no podía superar 0, porque exigía las dos fechas a la vez. La salida sigue mostrando conteos, no valores extraídos.
+- Validación: suite completa aprobada (97 pruebas). No se leyó contenido de `data/`.
+- Resultado de la tercera evaluación sobre los escritos de desarrollo: [completar con los conteos].
+
+| Campo | 1.ª corrida | 2.ª corrida | Ahora |
+|---|---:|---:|---:|
+| Juzgado | 5 | 8 | ? |
+| Fuero | 2 | 8 | ? |
+| Carátula | 7 | 8 | ? |
+| Número | 3 | 3 | ? |
+| Plazo | 3 | 3 | ? |
+| Fecha del escrito | 0 | 0 | ? |
+| Fecha de providencia | 0 | 0 | ? |
+| Campos esenciales | no existía | no existía | ? |
+
