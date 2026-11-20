@@ -113,8 +113,8 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 - Se agregó una prueba de escrito de parte sin encabezado y se mantuvo el reconocimiento del plazo separado entre renglones.
 - Se agregó `providencia_civil_numero_aparte.pdf` a las expectativas sin cambiar entradas existentes. La muestra laboral regenerada conserva sus valores esperados y sigue pasando.
 - El evaluador reemplazó «todos los campos» por «campos esenciales»: juzgado, fuero, carátula, número y al menos una fecha. La métrica anterior no podía superar 0, porque exigía las dos fechas a la vez. La salida sigue mostrando conteos, no valores extraídos.
-- Validación: suite completa aprobada (97 pruebas). No se leyó contenido de `data/`.
-- Resultado de la tercera evaluación sobre los escritos de desarrollo: [completar con los conteos].
+- Validación: suite completa aprobada (102 pruebas). No se leyó contenido de `data/`.
+- Resultado de la tercera evaluación sobre los escritos de desarrollo: 
 
 | Campo | 1.ª corrida | 2.ª corrida | Ahora |
 |---|---:|---:|---:|
@@ -126,4 +126,6 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 | Fecha del escrito | 0 | 0 | ? |
 | Fecha de providencia | 0 | 0 | ? |
 | Campos esenciales | no existía | no existía | ? |
+
+
 
