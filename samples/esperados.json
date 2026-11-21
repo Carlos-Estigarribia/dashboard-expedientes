@@ -67,5 +67,15 @@
     "fecha_escrito": null,
     "fecha_providencia": null,
     "plazo_dias": 5
+  },
+  {
+    "archivo": "providencia_laboral_numero_en_caratula.pdf",
+    "fuero": "Laboral",
+    "juzgado": "JUZGADO NACIONAL DE 1RA INSTANCIA DEL TRABAJO NRO. 99",
+    "numero_expediente": "99999/2025",
+    "caratula": "ACTOR FICTICIO, JUAN c/ DEMANDADA FICTICIA S.A. Y OTROS s/DESPIDO",
+    "fecha_escrito": null,
+    "fecha_providencia": "2025-10-14",
+    "plazo_dias": null
   }
 ]

@@ -105,6 +105,16 @@ def extraer_caratula(texto: str) -> str | None:
 
     for inicio, linea in enumerate(lineas):
         linea_limpia = _limpiar_prefijo_caratula(linea)
+        texto_encabezado = " ".join(lineas[max(0, inicio - 2) : inicio + 1])
+        juzgado_continuado = _PATRON_JUZGADO.search(
+            _sin_tildes(texto_encabezado)
+        )
+        if (
+            inicio > 0
+            and juzgado_continuado is not None
+            and not texto_encabezado[juzgado_continuado.end() :].strip()
+        ):
+            continue
         if (
             not linea_limpia
             or encabezado.match(linea_limpia)
@@ -175,6 +185,7 @@ def extraer_caratula(texto: str) -> str | None:
 def _limpiar_prefijo_caratula(linea: str) -> str:
     """Quita prefijos de expediente, etiquetas y comillas de un renglón."""
     linea = linea.strip().translate(str.maketrans("", "", "\"'“”‘’«»"))
+    linea = re.sub(r"^\d{3,7}/\d{4}\s+-\s+", "", linea)
     linea = re.sub(
         r"^(?:expediente|expte\.?)\s+(?:n\s*(?:[°º]|ro\.?)\s*)?"
         r"\d{3,7}/\d{4}\s*[-–—:]\s*",
@@ -216,6 +227,13 @@ def extraer_numero_expediente(texto: str) -> str | None:
         for linea in lineas_originales[:8]:
             if re.fullmatch(r"#\d+(?:#\d+)*#?", linea) is not None:
                 continue
+            numero_con_caratula = re.match(
+                r"^(?P<numero>\d{3,7}/\d{4})\s+-\s+\S",
+                linea,
+            )
+            if numero_con_caratula is not None:
+                return numero_con_caratula.group("numero")
+
             numero_sin_rotulo = re.fullmatch(r"(?P<numero>\d{3,7}/\d{4})", linea)
             if numero_sin_rotulo is not None:
                 return numero_sin_rotulo.group("numero")
@@ -330,17 +348,7 @@ def _fecha_providencia_de_encabezado(
             continue
 
         fecha = _fecha_de_linea(coincidencia.group("fecha"))
-        if fecha is not None and iniciales is not None:
-            return indice, fecha
-
-        iniciales_en_linea_siguiente = (
-            indice + 1 < len(primeras_lineas)
-            and re.fullmatch(
-                r"[A-Z]{2,4}", _sin_tildes(primeras_lineas[indice + 1])
-            )
-            is not None
-        )
-        if fecha is not None and iniciales_en_linea_siguiente:
+        if fecha is not None:
             return indice, fecha
 
     return None

@@ -278,6 +278,33 @@ def test_extraer_numero_sin_rotulo_en_linea_propia_y_antes_de_caratula() -> None
     assert extraer_numero_expediente(texto) == "99999/2025"
 
 
+@pytest.mark.parametrize(
+    ("prefijo", "esperado"),
+    [
+        ("123/2025", "123/2025"),
+        ("1234567/2025", "1234567/2025"),
+        ("12/2025", None),
+        ("12345678/2025", None),
+        ("12345/25", None),
+    ],
+)
+def test_numero_al_inicio_de_caratula_y_caratula_sin_numero(
+    prefijo: str,
+    esperado: str | None,
+) -> None:
+    """Extrae el número al comienzo de una línea sin contaminar la carátula."""
+    texto = (
+        "JUZGADO CIVIL 99\n"
+        f"{prefijo} - ACTOR FICTICIO c/ DEMANDADA FICTICIA s/ DESPIDO"
+    )
+
+    assert extraer_numero_expediente(texto) == esperado
+    if esperado is not None:
+        assert extraer_caratula(texto) == (
+            "ACTOR FICTICIO c/ DEMANDADA FICTICIA s/ DESPIDO"
+        )
+
+
 def test_extraer_numero_sin_rotulo_requiere_linea_propia_y_primeras_ocho() -> None:
     """No toma números sueltos incrustados ni números fuera del encabezado."""
     numero_en_parrafo = "JUZGADO CIVIL 99\nEl número es 12345/2025, en trámite."
@@ -351,6 +378,36 @@ def test_fecha_providencia_reconoce_fecha_del_encabezado_judicial() -> None:
     assert extraer_fecha_escrito(texto) is None
 
 
+def test_fecha_providencia_del_encabezado_no_requiere_iniciales() -> None:
+    """Reconoce la fecha de providencia aunque el encabezado no tenga iniciales."""
+    texto = (
+        "JUZGADO CIVIL 99\n"
+        "Buenos Aires, 14 de marzo de 2024.-\n"
+        "AUTOS Y VISTOS:\n"
+        "El día 10/10/2025 se agregó documentación."
+    )
+
+    assert extraer_fecha_providencia(texto) == "2024-03-14"
+
+
+def test_fuero_y_juzgado_laboral_separados_en_dos_renglones() -> None:
+    """Une el nombre del juzgado dividido y conserva su fuero laboral."""
+    texto = (
+        "JUZGADO NACIONAL DE 1RA INSTANCIA DEL\n"
+        "TRABAJO NRO. 99\n"
+        "99999/2025 - ACTOR FICTICIO c/ DEMANDADA FICTICIA s/ DESPIDO"
+    )
+
+    assert extraer_juzgado(texto) == (
+        "JUZGADO NACIONAL DE 1RA INSTANCIA DEL TRABAJO NRO. 99"
+    )
+    assert extraer_fuero(texto) == "Laboral"
+    assert extraer_numero_expediente(texto) == "99999/2025"
+    assert extraer_caratula(texto) == (
+        "ACTOR FICTICIO c/ DEMANDADA FICTICIA s/ DESPIDO"
+    )
+
+
 @pytest.mark.parametrize(
     ("firma", "esperado"),
     [
@@ -381,6 +438,22 @@ def test_fecha_providencia_no_toma_buenos_aires_de_un_parrafo() -> None:
         "El domicilio constituido se encuentra en Buenos Aires, "
         "14 de marzo de 2024."
     )
+
+    assert extraer_fecha_providencia(texto) is None
+
+
+@pytest.mark.parametrize(
+    "fecha_incompleta",
+    [
+        "Buenos Aires, octubre de 2025.-",
+        "Buenos Aires, de octubre de 2025.-",
+    ],
+)
+def test_fecha_providencia_sin_dia_no_inventa_fecha(
+    fecha_incompleta: str,
+) -> None:
+    """No completa fechas de providencia que no indican un día."""
+    texto = f"JUZGADO CIVIL 99\n{fecha_incompleta}\nTexto de la providencia"
 
     assert extraer_fecha_providencia(texto) is None
 
