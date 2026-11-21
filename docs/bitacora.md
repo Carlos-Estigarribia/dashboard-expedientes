@@ -126,3 +126,11 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 - Se agregó `providencia_laboral_numero_en_caratula.pdf` a las expectativas sin cambiar las muestras existentes.
 - Validación: suite completa aprobada (112 pruebas). No se leyó contenido de `data/`.
 
+## 2026-11-20 — Priorización simple con reglas deterministas
+
+- Se implementó `calcular_urgencia` en `src/dashboard_expedientes/priorizacion.py` sin modificar `src/dashboard_expedientes/reglas.py`.
+- La clasificación sigue el orden revisión manual, crítico, próximo, inactividad y sin urgencia; usa umbrales constantes de 1, 3 y 7 días y feriados sintéticos.
+- La fecha de referencia se recibe como parámetro y el módulo no consulta el reloj del sistema.
+- Se agregaron pruebas TDD para vencimiento hoy y vencido, límites de 1 a 4 días hábiles, fines de semana, feriados, inactividad de 6 y 7 días, prevalencia del plazo y datos incompletos.
+- Validación final: suite completa aprobada (125 pruebas). No se accedió a `data/`.
+
