@@ -135,3 +135,13 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 - Validación final: suite completa aprobada (125 pruebas). No se accedió a `data/`.
 - 2026-11-20: se agregaron pruebas de fin de semana, feriado sintético y plazo sin fecha base; el 25-12-2026 discrimina entre próximo y sin urgencia; suite completa aprobada (128 pruebas).
 
+## 2026-11-21 — Estado visible unificado y score auxiliar
+
+- Se decidió que el estado visible sale únicamente de `calcular_urgencia`: `vencido`, `urgente`, `inactividad`, `sin_urgencia` y `revision_manual`. Los estados anteriores `critico` y `proximo` fueron reemplazados para alinearse con el umbral de la abogada: 0 a 3 días hábiles desde hoy se considera urgente.
+- `calcular_prioridad` dejó de decidir el estado y quedó como fuente auxiliar de vencimiento, días, motivo y score.
+- Seguimiento por inactividad: solo aplica cuando no hay plazo y han transcurrido 7 días corridos desde la fecha más reciente entre `fecha_escrito` y `fecha_providencia`. `fecha_carga` no se utiliza como movimiento.
+- Se eliminó el chequeo de campos clave como juzgado, actor, demandado y carátula para clasificar revisión manual. Ese estado depende únicamente de fechas y plazo usables.
+- El score quedó jerarquizado así: vencido desde 4.0 en adelante, urgente entre 3.0 y 3.75, inactividad desde 2.0 en adelante, revisión manual en 1.5 y sin urgencia en 1.0.
+- El motivo del desborde de fecha o plazo es genérico: `Revisar manualmente: fecha o plazo inválido o fuera de rango`. Distinguir la causa concreta quedó registrada como mejora futura.
+- Se actualizaron la tabla, el filtro, las métricas y los colores a los cinco estados vigentes. La suite completa quedó aprobada con 136 pruebas.
+
