@@ -16,7 +16,10 @@ from dashboard_expedientes.base_datos import (
     listar_expedientes,
 )
 from dashboard_expedientes.extraccion import extraer_texto
-from dashboard_expedientes.priorizacion import calcular_prioridad
+from dashboard_expedientes.priorizacion import (
+    calcular_prioridad,
+    calcular_urgencia,
+)
 from dashboard_expedientes.reglas import extraer_campos
 
 RAIZ_PROYECTO = Path(__file__).resolve().parents[2]
@@ -24,10 +27,17 @@ MENSAJE_NO_DETECTADO = "No detectado, revisar"
 COLORES_PRIORIDAD = {
     "vencido": "#f8d7da",
     "urgente": "#ffe5cc",
-    "atencion": "#fff3cd",
-    "normal": "#d4edda",
-    "sin_plazo": "#e2e3e5",
+    "inactividad": "#fff3cd",
+    "sin_urgencia": "#d4edda",
+    "revision_manual": "#e2e3e5",
 }
+ESTADOS_PRIORIDAD = (
+    "vencido",
+    "urgente",
+    "inactividad",
+    "sin_urgencia",
+    "revision_manual",
+)
 
 
 def _procesar_pdf(
@@ -72,17 +82,16 @@ def _calcular_prioridad_segura(
     campos: dict[str, object],
     hoy: date,
 ) -> dict[str, date | int | float | str | None]:
-    """Aísla fechas guardadas inválidas y las presenta sin plazo."""
+    """Aísla datos inválidos y devuelve cálculos auxiliares para la tabla."""
     try:
         return calcular_prioridad(campos, hoy)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return {
             "vencimiento": None,
             "dias_habiles_restantes": None,
             "dias_sin_movimiento": None,
-            "prioridad": "sin_plazo",
-            "motivo": "Fecha inválida; revisar",
-            "score": 0.0,
+            "motivo": "Revisar manualmente: fecha o plazo inválido o fuera de rango",
+            "score": 1.5,
         }
 
 
@@ -97,19 +106,18 @@ def _crear_tabla(
     expedientes: list[dict[str, object]],
     hoy: date,
 ) -> pd.DataFrame:
-    """Calcula la prioridad actual de cada expediente y ordena la tabla."""
+    """Calcula el estado actual de cada expediente y ordena la tabla."""
     filas: list[dict[str, object]] = []
     for expediente in expedientes:
         campos = {
             nombre: expediente.get(nombre)
             for nombre in (
-                "caratula",
-                "numero_expediente",
                 "fecha_escrito",
                 "fecha_providencia",
                 "plazo_dias",
             )
         }
+        estado = calcular_urgencia(campos, hoy)
         calculos = _calcular_prioridad_segura(campos, hoy)
         vencimiento = calculos["vencimiento"]
         filas.append(
@@ -132,7 +140,7 @@ def _crear_tabla(
                 "días sin movimiento": _valor_visible(
                     calculos["dias_sin_movimiento"]
                 ),
-                "prioridad": calculos["prioridad"],
+                "prioridad": estado,
                 "motivo": calculos["motivo"],
                 "score": calculos["score"],
             }
@@ -153,6 +161,14 @@ def _crear_tabla(
     ]
     tabla = pd.DataFrame(filas, columns=columnas)
     return tabla.sort_values("score", ascending=False, kind="stable")
+
+
+def _contar_estados(tabla: pd.DataFrame) -> dict[str, int]:
+    """Cuenta únicamente los estados vigentes para las métricas del panel."""
+    return {
+        estado: int((tabla["prioridad"] == estado).sum())
+        for estado in ESTADOS_PRIORIDAD
+    }
 
 
 def _normalizar_busqueda(texto: str) -> str:
@@ -253,19 +269,19 @@ def main() -> None:
     )
     prioridad_seleccionada = st.sidebar.selectbox(
         "Filtrar por prioridad",
-        ("Todas", "vencido", "urgente", "atencion", "normal", "sin_plazo"),
+        ("Todas", *ESTADOS_PRIORIDAD),
     )
     tabla_filtrada = _filtrar_tabla(
         tabla,
         texto_busqueda,
         prioridad_seleccionada,
     )
-    prioridades = tabla["prioridad"] if not tabla.empty else pd.Series(dtype=str)
+    conteos = _contar_estados(tabla)
 
     metricas = st.columns(4)
-    metricas[0].metric("Vencidos", int((prioridades == "vencido").sum()))
-    metricas[1].metric("Urgentes", int((prioridades == "urgente").sum()))
-    metricas[2].metric("Atención", int((prioridades == "atencion").sum()))
+    metricas[0].metric("Vencidos", conteos["vencido"])
+    metricas[1].metric("Urgentes", conteos["urgente"])
+    metricas[2].metric("Inactividad", conteos["inactividad"])
     metricas[3].metric("Total", len(expedientes))
 
     st.subheader("Expedientes")

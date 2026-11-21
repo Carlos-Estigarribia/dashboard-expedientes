@@ -3,7 +3,10 @@
 from datetime import date
 
 from dashboard_expedientes.app import (
+    COLORES_PRIORIDAD,
+    ESTADOS_PRIORIDAD,
     _colorear_fila,
+    _contar_estados,
     _crear_tabla,
     _filtrar_tabla,
 )
@@ -22,7 +25,7 @@ _COLUMNAS_VISIBLES = [
 ]
 
 
-def test_fecha_guardada_invalida_se_muestra_como_sin_plazo() -> None:
+def test_fecha_guardada_invalida_se_muestra_para_revision_manual() -> None:
     """Una fecha corrupta no interrumpe el armado de la tabla."""
     tabla = _crear_tabla(
         [
@@ -41,9 +44,33 @@ def test_fecha_guardada_invalida_se_muestra_como_sin_plazo() -> None:
     )
 
     fila = tabla.iloc[0]
-    assert fila["prioridad"] == "sin_plazo"
-    assert fila["motivo"] == "Fecha inválida; revisar"
+    assert fila["prioridad"] == "revision_manual"
+    assert fila["motivo"] == (
+        "Revisar manualmente: fecha o plazo inválido o fuera de rango"
+    )
+    assert fila["score"] == 1.5
     assert fila["juzgado"] == "No detectado, revisar"
+
+
+def test_plazo_que_desborda_el_calendario_se_muestra_para_revision_manual() -> None:
+    """Un cálculo fuera del rango de fechas no interrumpe la tabla."""
+    tabla = _crear_tabla(
+        [
+            {
+                "archivo": "escrito_sintetico.pdf",
+                "fecha_escrito": "9999-12-31",
+                "plazo_dias": 1,
+            }
+        ],
+        date(9999, 12, 31),
+    )
+
+    fila = tabla.iloc[0]
+    assert fila["prioridad"] == "revision_manual"
+    assert fila["motivo"] == (
+        "Revisar manualmente: fecha o plazo inválido o fuera de rango"
+    )
+    assert fila["score"] == 1.5
 
 
 def test_tabla_presenta_columnas_en_el_orden_solicitado() -> None:
@@ -55,8 +82,71 @@ def test_tabla_presenta_columnas_en_el_orden_solicitado() -> None:
     )
 
 
-def test_filas_coloreadas_usan_texto_oscuro() -> None:
-    """Mantiene texto oscuro sobre el fondo asignado a cada prioridad."""
+def test_tabla_filtro_y_metricas_solo_usan_los_cinco_estados_vigentes() -> None:
+    """No deja llegar categorías anteriores a la tabla, filtro ni métricas."""
+    tabla = _crear_tabla(
+        [
+            {
+                "archivo": "vencido.pdf",
+                "fecha_escrito": "2026-11-02",
+                "plazo_dias": 0,
+            },
+            {
+                "archivo": "urgente.pdf",
+                "fecha_escrito": "2026-11-10",
+                "plazo_dias": 0,
+            },
+            {
+                "archivo": "inactividad.pdf",
+                "fecha_escrito": "2026-11-03",
+                "plazo_dias": None,
+            },
+            {
+                "archivo": "sin_urgencia.pdf",
+                "fecha_escrito": "2026-11-10",
+                "plazo_dias": None,
+            },
+            {
+                "archivo": "revision_manual.pdf",
+                "fecha_escrito": None,
+                "fecha_providencia": None,
+                "plazo_dias": None,
+            },
+        ],
+        date(2026, 11, 10),
+    )
+
+    assert set(tabla["prioridad"]) == set(ESTADOS_PRIORIDAD)
+    for estado_antiguo in (
+        "critico",
+        "proximo",
+        "atencion",
+        "normal",
+        "sin_plazo",
+    ):
+        assert _filtrar_tabla(tabla, "", estado_antiguo).empty
+
+    conteos = _contar_estados(tabla)
+    assert set(conteos) == set(ESTADOS_PRIORIDAD)
+    assert conteos == {
+        "vencido": 1,
+        "urgente": 1,
+        "inactividad": 1,
+        "sin_urgencia": 1,
+        "revision_manual": 1,
+    }
+
+
+def test_colores_conservan_la_paleta_para_los_cinco_estados() -> None:
+    """Asigna a cada estado vigente uno de los colores originales."""
+    assert COLORES_PRIORIDAD == {
+        "vencido": "#f8d7da",
+        "urgente": "#ffe5cc",
+        "inactividad": "#fff3cd",
+        "sin_urgencia": "#d4edda",
+        "revision_manual": "#e2e3e5",
+    }
+
     fila = _crear_tabla(
         [
             {
@@ -71,6 +161,7 @@ def test_filas_coloreadas_usan_texto_oscuro() -> None:
     estilos = _colorear_fila(fila)
 
     assert estilos
+    assert all("background-color: #ffe5cc" in estilo for estilo in estilos)
     assert all("color: #1f2937" in estilo for estilo in estilos)
 
 
@@ -92,7 +183,7 @@ def test_filtro_busca_sin_distinguir_tildes_mayusculas_y_prioridad() -> None:
                 "numero_expediente": "48213/2026",
                 "juzgado": "Juzgado de Prueba N° 3",
                 "fecha_escrito": "2026-11-01",
-                "plazo_dias": 10,
+                "plazo_dias": 20,
             },
         ],
         date(2026, 11, 10),

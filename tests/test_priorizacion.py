@@ -5,11 +5,14 @@ from datetime import date
 import dashboard_expedientes.priorizacion as priorizacion
 import pytest
 
-from dashboard_expedientes.priorizacion import calcular_prioridad
+from dashboard_expedientes.priorizacion import (
+    calcular_prioridad,
+    calcular_urgencia,
+)
 
 
 def test_prioridad_vencida_y_score_mayor_que_urgente() -> None:
-    """Clasifica un plazo vencido y le asigna score superior al urgente."""
+    """Calcula los datos de vencimiento sin decidir ni devolver un estado."""
     hoy = date(2026, 12, 28)
     vencido = calcular_prioridad(
         {"fecha_escrito": "2026-12-21", "plazo_dias": 3},
@@ -22,13 +25,13 @@ def test_prioridad_vencida_y_score_mayor_que_urgente() -> None:
 
     assert vencido["vencimiento"] == date(2026, 12, 24)
     assert vencido["dias_habiles_restantes"] == -1
-    assert vencido["prioridad"] == "vencido"
     assert vencido["motivo"] == "Vencido hace 1 día hábil"
     assert vencido["score"] > urgente["score"]
+    assert "prioridad" not in vencido
 
 
-def test_tres_dias_habiles_restantes_es_urgente() -> None:
-    """Incluye el límite superior de tres días en la prioridad urgente."""
+def test_tres_dias_habiles_restantes_se_calculan_sin_decidir_estado() -> None:
+    """Incluye el límite superior de tres días en los datos de vencimiento."""
     resultado = calcular_prioridad(
         {"fecha_escrito": "2026-12-28", "plazo_dias": 3},
         date(2026, 12, 28),
@@ -36,11 +39,12 @@ def test_tres_dias_habiles_restantes_es_urgente() -> None:
 
     assert resultado["vencimiento"] == date(2026, 12, 31)
     assert resultado["dias_habiles_restantes"] == 3
-    assert resultado["prioridad"] == "urgente"
+    assert resultado["motivo"] == "Vence en 3 días hábiles"
+    assert "prioridad" not in resultado
 
 
-def test_motivos_urgentes_usan_redaccion_singular() -> None:
-    """Redacta correctamente el vencimiento de hoy y el de mañana."""
+def test_motivos_de_vencimiento_hoy_y_manana() -> None:
+    """Redacta correctamente el vencimiento de hoy y el del día siguiente."""
     vence_hoy = calcular_prioridad(
         {"fecha_escrito": "2026-12-28", "plazo_dias": 0},
         date(2026, 12, 28),
@@ -54,21 +58,8 @@ def test_motivos_urgentes_usan_redaccion_singular() -> None:
     assert vence_manana["motivo"] == "Vence en 1 día hábil"
 
 
-def test_motivo_sin_movimiento_en_singular(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Usa «día» en singular cuando se alcanza el umbral de un día."""
-    monkeypatch.setattr(priorizacion, "DIAS_ATENCION", 1)
-    resultado = calcular_prioridad(
-        {"fecha_escrito": "2026-12-27", "plazo_dias": None},
-        date(2026, 12, 28),
-    )
-
-    assert resultado["motivo"] == "Sin movimiento hace 1 día"
-
-
 def test_fecha_providencia_es_base_y_fecha_mas_reciente_es_movimiento() -> None:
-    """Prefiere la providencia para el plazo y la fecha más reciente para actividad."""
+    """Usa la providencia como base y la fecha más reciente como movimiento."""
     resultado = calcular_prioridad(
         {
             "fecha_escrito": "2026-12-21",
@@ -82,35 +73,36 @@ def test_fecha_providencia_es_base_y_fecha_mas_reciente_es_movimiento() -> None:
     assert resultado["dias_sin_movimiento"] == 0
 
 
-def test_siete_dias_sin_movimiento_es_atencion() -> None:
-    """Incluye el límite de siete días corridos en la prioridad de atención."""
+def test_siete_dias_sin_movimiento_sin_plazo_aporta_score_y_motivo() -> None:
+    """Calcula el seguimiento por inactividad sin asignar un estado."""
     resultado = calcular_prioridad(
-        {"fecha_escrito": "2026-12-21", "plazo_dias": None},
-        date(2026, 12, 28),
+        {"fecha_escrito": "2026-12-14", "plazo_dias": None},
+        date(2026, 12, 21),
     )
 
     assert resultado["dias_sin_movimiento"] == 7
     assert resultado["vencimiento"] is None
     assert resultado["dias_habiles_restantes"] is None
-    assert resultado["prioridad"] == "atencion"
+    assert resultado["motivo"] == "Sin movimiento hace 7 días"
+    assert "prioridad" not in resultado
 
 
-def test_fecha_sin_plazo_y_sin_demora_no_inventa_vencimiento() -> None:
-    """Sin plazo y con menos de siete días, conserva la prioridad sin_plazo."""
+def test_sin_plazo_y_seis_dias_conserva_motivo_y_score_cero() -> None:
+    """Con menos de siete días, conserva urgencia baja sin elevar el score."""
     resultado = calcular_prioridad(
-        {"fecha_escrito": "2026-12-22", "plazo_dias": None},
-        date(2026, 12, 28),
+        {"fecha_escrito": "2026-12-15", "plazo_dias": None},
+        date(2026, 12, 21),
     )
 
     assert resultado["dias_sin_movimiento"] == 6
     assert resultado["vencimiento"] is None
     assert resultado["dias_habiles_restantes"] is None
-    assert resultado["prioridad"] == "sin_plazo"
-    assert resultado["motivo"] == "No se detectó plazo"
+    assert resultado["motivo"] == "Sin movimiento hace 6 días"
+    assert resultado["score"] == 1.0
 
 
-def test_sin_fechas_devuelve_calculos_none() -> None:
-    """Cuando no hay fechas, deja los cálculos sin valor y explica el motivo."""
+def test_sin_fechas_devuelve_revision_manual_sin_estado() -> None:
+    """Sin fechas, deja cálculos vacíos y explica la revisión requerida."""
     resultado = calcular_prioridad(
         {"fecha_escrito": None, "fecha_providencia": None, "plazo_dias": 5},
         date(2026, 12, 28),
@@ -120,9 +112,8 @@ def test_sin_fechas_devuelve_calculos_none() -> None:
         "vencimiento": None,
         "dias_habiles_restantes": None,
         "dias_sin_movimiento": None,
-        "prioridad": "sin_plazo",
-        "motivo": "No se detectaron fechas",
-        "score": 0.0,
+        "motivo": "Revisar manualmente: no se detectaron fechas",
+        "score": 1.5,
     }
 
 
@@ -136,8 +127,8 @@ def test_dias_sin_movimiento_futuro_tiene_minimo_cero() -> None:
     assert resultado["dias_sin_movimiento"] == 0
 
 
-def test_score_respeta_orden_y_suborden_de_prioridades() -> None:
-    """Ordena categorías y casos dentro de vencido, urgente y atención."""
+def test_score_mantiene_orden_de_vencimientos_y_casos() -> None:
+    """Conserva el orden de score sin usarlo para determinar el estado."""
     hoy = date(2026, 12, 28)
     resultados = [
         calcular_prioridad(
@@ -157,7 +148,7 @@ def test_score_respeta_orden_y_suborden_de_prioridades() -> None:
             hoy,
         ),
         calcular_prioridad(
-            {"fecha_escrito": "2026-12-20", "plazo_dias": None},
+            {"fecha_escrito": "2026-12-14", "plazo_dias": None},
             hoy,
         ),
         calcular_prioridad(
@@ -165,11 +156,11 @@ def test_score_respeta_orden_y_suborden_de_prioridades() -> None:
             hoy,
         ),
         calcular_prioridad(
-            {"fecha_escrito": "2026-12-28", "plazo_dias": 4},
+            {"fecha_escrito": None, "fecha_providencia": None},
             hoy,
         ),
         calcular_prioridad(
-            {"fecha_escrito": None, "fecha_providencia": None},
+            {"fecha_escrito": "2026-12-28", "plazo_dias": 4},
             hoy,
         ),
     ]
@@ -183,164 +174,195 @@ def test_score_respeta_orden_y_suborden_de_prioridades() -> None:
     assert scores == sorted(scores, reverse=True)
 
 
-def test_calcular_urgencia_vencimiento_hoy_es_critico() -> None:
-    """Vence hoy: prioridad crítica."""
-    campos = {
-        "fecha_escrito": "2026-12-28",
-        "plazo_dias": 0,
-        "fecha_ultima_actuacion": "2026-12-28",
-    }
+def test_calcular_urgencia_distingue_vencido_de_vence_hoy() -> None:
+    """Separa el vencimiento pasado del vencimiento que cae hoy."""
+    campos_vencidos = {"fecha_escrito": "2026-12-21", "plazo_dias": 3}
+    campos_hoy = {"fecha_escrito": "2026-12-28", "plazo_dias": 0}
+    hoy = date(2026, 12, 28)
 
-    assert priorizacion.calcular_urgencia(campos, date(2026, 12, 28)) == "critico"
+    assert calcular_urgencia(campos_vencidos, hoy) == "vencido"
+    assert calcular_urgencia(campos_hoy, hoy) == "urgente"
+    assert calcular_prioridad(campos_vencidos, hoy)["motivo"] == (
+        "Vencido hace 1 día hábil"
+    )
+    assert calcular_prioridad(campos_hoy, hoy)["motivo"] == "Vence hoy"
+
+
+@pytest.mark.parametrize(
+    ("campos", "hoy", "estado", "motivo", "score"),
+    [
+        (
+            {"fecha_escrito": "2026-12-21", "plazo_dias": 3},
+            date(2026, 12, 28),
+            "vencido",
+            "Vencido hace 1 día hábil",
+            4.5,
+        ),
+        (
+            {"fecha_escrito": "2026-12-28", "plazo_dias": 0},
+            date(2026, 12, 28),
+            "urgente",
+            "Vence hoy",
+            3.75,
+        ),
+        (
+            {"fecha_escrito": "2026-12-14", "plazo_dias": None},
+            date(2026, 12, 21),
+            "inactividad",
+            "Sin movimiento hace 7 días",
+            2.875,
+        ),
+        (
+            {"fecha_escrito": "2026-12-28", "plazo_dias": 4},
+            date(2026, 12, 28),
+            "sin_urgencia",
+            "Dentro del plazo",
+            1.0,
+        ),
+        (
+            {"fecha_escrito": None, "fecha_providencia": None, "plazo_dias": None},
+            date(2026, 12, 28),
+            "revision_manual",
+            "Revisar manualmente: no se detectaron fechas",
+            1.5,
+        ),
+    ],
+)
+def test_motivo_y_score_coherentes_con_estado(
+    campos: dict[str, object],
+    hoy: date,
+    estado: str,
+    motivo: str,
+    score: float,
+) -> None:
+    """Los datos auxiliares describen y jerarquizan el estado calculado."""
+    calculos = calcular_prioridad(campos, hoy)
+
+    assert calcular_urgencia(campos, hoy) == estado
+    assert calculos["motivo"] == motivo
+    assert calculos["score"] == score
 
 
 @pytest.mark.parametrize(
     ("plazo", "esperado"),
     [
-        (1, "critico"),
-        (2, "proximo"),
-        (3, "proximo"),
+        (0, "urgente"),
+        (1, "urgente"),
+        (2, "urgente"),
+        (3, "urgente"),
         (4, "sin_urgencia"),
     ],
 )
 def test_calcular_urgencia_limites_habiles(plazo: int, esperado: str) -> None:
-    """Clasifica los límites de uno, dos, tres y cuatro días hábiles."""
-    campos = {
-        "fecha_escrito": "2026-12-28",
-        "plazo_dias": plazo,
-        "fecha_ultima_actuacion": "2026-12-28",
-    }
+    """Clasifica vencimientos de cero a cuatro días hábiles."""
+    campos = {"fecha_escrito": "2026-12-28", "plazo_dias": plazo}
 
-    assert priorizacion.calcular_urgencia(
-        campos,
-        date(2026, 12, 28),
-    ) == esperado
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == esperado
 
 
-def test_calcular_urgencia_plazo_vencido_es_critico() -> None:
-    """Un vencimiento anterior a hoy es crítico."""
-    campos = {
-        "fecha_escrito": "2026-12-21",
-        "plazo_dias": 1,
-        "fecha_ultima_actuacion": "2026-12-21",
-    }
+def test_calcular_urgencia_plazo_vencido() -> None:
+    """Un vencimiento anterior a hoy se clasifica como vencido."""
+    campos = {"fecha_escrito": "2026-12-21", "plazo_dias": 3}
 
-    assert priorizacion.calcular_urgencia(campos, date(2026, 12, 29)) == "critico"
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == "vencido"
 
 
 def test_calcular_urgencia_salta_fin_de_semana() -> None:
-    """El vencimiento no cae en sábado ni domingo."""
-    campos = {
-        "fecha_escrito": "2026-12-18",
-        "plazo_dias": 1,
-        "fecha_ultima_actuacion": "2026-12-18",
-    }
+    """El cálculo de vencimiento reutiliza el calendario hábil del proyecto."""
+    campos = {"fecha_escrito": "2026-12-18", "plazo_dias": 1}
 
-    assert priorizacion.calcular_urgencia(campos, date(2026, 12, 21)) == "critico"
+    assert calcular_urgencia(campos, date(2026, 12, 21)) == "urgente"
 
 
-def test_calcular_urgencia_salta_feriado_sintetico() -> None:
-    """El vencimiento no cae en el feriado sintético del módulo."""
-    campos = {
-        "fecha_escrito": "2026-12-24",
-        "plazo_dias": 1,
-        "fecha_ultima_actuacion": "2026-12-24",
-    }
+def test_calcular_urgencia_salta_feriado_argentino() -> None:
+    """El vencimiento respeta el feriado nacional de Navidad."""
+    campos = {"fecha_escrito": "2026-12-24", "plazo_dias": 1}
 
-    assert priorizacion.calcular_urgencia(campos, date(2026, 12, 24)) == "critico"
+    assert calcular_urgencia(campos, date(2026, 12, 24)) == "urgente"
 
 
 @pytest.mark.parametrize(
-    ("dias", "esperado"),
+    ("fecha", "esperado"),
     [
-        (6, "sin_urgencia"),
-        (7, "inactividad"),
+        ("2026-12-15", "sin_urgencia"),
+        ("2026-12-14", "inactividad"),
     ],
 )
-def test_calcular_urgencia_limites_inactividad(dias: int, esperado: str) -> None:
-    """Clasifica seis y siete días corridos de inactividad."""
+def test_calcular_urgencia_limites_inactividad(
+    fecha: str,
+    esperado: str,
+) -> None:
+    """Clasifica seis y siete días corridos sin plazo."""
+    campos = {"plazo_dias": None, "fecha_escrito": fecha}
+
+    assert calcular_urgencia(campos, date(2026, 12, 21)) == esperado
+
+
+def test_plazo_vigente_con_siete_dias_sin_movimiento_no_es_inactividad() -> None:
+    """Con un plazo vigente, el estado depende del vencimiento y no del silencio."""
     campos = {
+        "fecha_escrito": "2026-12-14",
+        "plazo_dias": 30,
+        "fecha_carga": "2026-12-21T12:00:00-03:00",
+    }
+
+    assert calcular_urgencia(campos, date(2026, 12, 21)) == "sin_urgencia"
+
+
+def test_fecha_carga_no_se_usa_como_ultima_actuacion() -> None:
+    """La carga reciente no reemplaza una fecha judicial antigua."""
+    campos = {
+        "fecha_escrito": "2026-12-14",
         "plazo_dias": None,
-        "fecha_ultima_actuacion": f"2026-12-{21 - dias}",
+        "fecha_carga": "2026-12-21T12:00:00-03:00",
     }
 
-    assert priorizacion.calcular_urgencia(
-        campos,
-        date(2026, 12, 21),
-    ) == esperado
+    assert calcular_urgencia(campos, date(2026, 12, 21)) == "inactividad"
 
 
-def test_calcular_urgencia_plazo_gana_sobre_inactividad() -> None:
-    """Un plazo presente prevalece sobre una actuación antigua."""
-    campos = {
-        "fecha_escrito": "2026-12-28",
-        "plazo_dias": 3,
-        "fecha_ultima_actuacion": "2026-12-01",
-    }
-
-    assert priorizacion.calcular_urgencia(campos, date(2026, 12, 28)) == "proximo"
-
-
-def test_calcular_urgencia_fecha_sin_dia_es_revision_manual() -> None:
-    """Una fecha incompleta requiere revisión manual."""
-    campos = {
-        "fecha_escrito": "2026-12",
-        "plazo_dias": 3,
-        "fecha_ultima_actuacion": "2026-12-28",
-    }
-
-    assert priorizacion.calcular_urgencia(
-        campos,
-        date(2026, 12, 28),
-    ) == "revision_manual"
-
-
-def test_calcular_urgencia_sin_fecha_ultima_es_revision_manual() -> None:
-    """Sin fecha de última actuación no se puede medir inactividad."""
-    campos = {
-        "plazo_dias": None,
-    }
-
-    assert priorizacion.calcular_urgencia(
-        campos,
-        date(2026, 12, 28),
-    ) == "revision_manual"
-
-
-def test_calcular_urgencia_fin_de_semana_no_cuenta_dias_corridos() -> None:
-    """Cuenta tres días hábiles desde un jueves y obtiene próximo."""
+def test_fecha_providencia_mas_reciente_se_usa_para_inactividad() -> None:
+    """La fecha más reciente entre escrito y providencia mide la inactividad."""
     campos = {
         "fecha_escrito": "2026-12-10",
-        "plazo_dias": 3,
+        "fecha_providencia": "2026-12-15",
+        "plazo_dias": None,
     }
 
-    assert priorizacion.calcular_urgencia(
-        campos,
-        date(2026, 12, 10),
-    ) == "proximo"
+    assert calcular_urgencia(campos, date(2026, 12, 21)) == "sin_urgencia"
 
 
-def test_calcular_urgencia_feriado_sintetico_cambia_categoria() -> None:
-    """El 25-12-2026 desplaza el vencimiento entre próximo y sin urgencia."""
+def test_calcular_urgencia_fecha_invalida_es_revision_manual() -> None:
+    """Una fecha incompleta requiere revisión manual."""
+    campos = {"fecha_escrito": "2026-12", "plazo_dias": 3}
+
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == "revision_manual"
+
+
+def test_calcular_urgencia_sin_fechas_es_revision_manual() -> None:
+    """Sin fechas usables no se calcula un estado de vencimiento o inactividad."""
     campos = {
-        "fecha_escrito": "2026-12-24",
+        "fecha_escrito": None,
+        "fecha_providencia": None,
+        "fecha_carga": "2026-12-28T12:00:00-03:00",
+        "plazo_dias": None,
+    }
+
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == "revision_manual"
+
+
+def test_calcular_urgencia_plazo_invalido_es_revision_manual() -> None:
+    """Un plazo no entero requiere revisión manual."""
+    campos = {"fecha_escrito": "2026-12-28", "plazo_dias": True}
+
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == "revision_manual"
+
+
+def test_calcular_urgencia_fecha_base_mas_reciente_define_vencimiento() -> None:
+    """La providencia más reciente es la base del plazo."""
+    campos = {
+        "fecha_escrito": "2026-12-21",
+        "fecha_providencia": "2026-12-28",
         "plazo_dias": 4,
     }
 
-    assert priorizacion.calcular_urgencia(
-        campos,
-        date(2026, 12, 25),
-    ) == "sin_urgencia"
-
-
-def test_calcular_urgencia_plazo_sin_fecha_base_es_revision_manual() -> None:
-    """Un plazo presente sin fecha base no puede calcularse."""
-    campos = {
-        "plazo_dias": 3,
-        "fecha_escrito": None,
-    }
-
-    assert priorizacion.calcular_urgencia(
-        campos,
-        date(2026, 12, 10),
-    ) == "revision_manual"
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == "sin_urgencia"

@@ -6,10 +6,16 @@ judiciales argentinos. El sistema asistirá al profesional; no reemplaza el
 criterio del abogado.
 
 La aplicación procesa PDF nativos (sin OCR), extrae datos del escrito y muestra
-prioridades:
+un estado de seguimiento por expediente:
 
+- **Vencido:** vencimiento anterior a hoy, según días hábiles.
 - **Urgente:** vencimiento dentro de 0 a 3 días hábiles.
-- **Atención:** 7 días corridos sin movimiento.
+- **Inactividad:** sin plazo y con 7 o más días corridos desde la fecha más
+  reciente entre el escrito y la providencia.
+- **Sin urgencia:** no se cumple ninguna condición de vencimiento o inactividad.
+- **Revisión manual:** faltan fechas usables o hay datos inválidos.
+
+La fecha de carga del archivo no se considera un movimiento del expediente.
 
 ## Requisitos
 
