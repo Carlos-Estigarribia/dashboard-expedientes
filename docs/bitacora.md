@@ -133,4 +133,5 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 - La fecha de referencia se recibe como parámetro y el módulo no consulta el reloj del sistema.
 - Se agregaron pruebas TDD para vencimiento hoy y vencido, límites de 1 a 4 días hábiles, fines de semana, feriados, inactividad de 6 y 7 días, prevalencia del plazo y datos incompletos.
 - Validación final: suite completa aprobada (125 pruebas). No se accedió a `data/`.
+- 2026-11-20: se agregaron pruebas de fin de semana, feriado sintético y plazo sin fecha base; el 25-12-2026 discrimina entre próximo y sin urgencia; suite completa aprobada (128 pruebas).
 
