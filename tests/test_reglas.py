@@ -507,6 +507,8 @@ def test_extraer_campos_informa_los_campos_no_detectados() -> None:
     """Enumera los campos que no pudieron detectarse sin inventar valores."""
     assert extraer_campos("") == {
         "caratula": None,
+        "actor": None,
+        "demandado": None,
         "numero_expediente": None,
         "juzgado": None,
         "fuero": None,
@@ -515,6 +517,8 @@ def test_extraer_campos_informa_los_campos_no_detectados() -> None:
         "plazo_dias": None,
         "no_detectados": [
             "caratula",
+            "actor",
+            "demandado",
             "numero_expediente",
             "juzgado",
             "fuero",

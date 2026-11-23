@@ -4,6 +4,8 @@ import re
 import unicodedata
 from datetime import date
 
+from dashboard_expedientes.partes import extraer_partes
+
 
 def _normalizar_texto(texto: str) -> str:
     """Normaliza Unicode y espacios, conservando los límites entre líneas."""
@@ -477,8 +479,12 @@ def extraer_plazo_dias(texto: str) -> int | None:
 
 def extraer_campos(texto: str) -> dict[str, str | int | list[str] | None]:
     """Reúne los campos detectables e indica cuáles no se encontraron."""
+    caratula = extraer_caratula(texto)
+    actor, demandado = extraer_partes(caratula)
     campos: dict[str, str | int | None] = {
-        "caratula": extraer_caratula(texto),
+        "caratula": caratula,
+        "actor": actor,
+        "demandado": demandado,
         "numero_expediente": extraer_numero_expediente(texto),
         "juzgado": extraer_juzgado(texto),
         "fuero": extraer_fuero(texto),
