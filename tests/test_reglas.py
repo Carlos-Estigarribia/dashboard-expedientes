@@ -527,3 +527,189 @@ def test_extraer_campos_informa_los_campos_no_detectados() -> None:
             "plazo_dias",
         ],
     }
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        (
+            "JUZGADO N° 12\nFUERO CIVIL Y COMERCIAL\n\n"
+            "APELLIDO, NOMBRE CONTRA EMPRESA\n"
+            "DEMANDADA S.A. SOBRE CONTRATOS Y DAÑOS\n"
+            "Expediente N° 12345/2026\n"
+            "CUIJ: J-01-00012345-6/2026-0\n"
+            "Actuación Nº 987654321/2026"
+        ),
+        (
+            "JUZGADO N° 12\nFUERO CIVIL Y COMERCIAL\n"
+            "APELLIDO, NOMBRE CONTRA EMPRESA\n"
+            "DEMANDADA S.A. SOBRE CONTRATOS Y DAÑOS\n"
+            "Expediente N° 12345/2026\n"
+            "CUIJ: J-01-00012345-6/2026-0\n"
+            "Actuación Nº 987654321/2026"
+        ),
+        (
+            "JUZGADO N° 12\nFUERO CIVIL Y COMERCIAL\n\n"
+            "APELLIDO, NOMBRE CONTRA EMPRESA DEMANDADA S.A. "
+            "SOBRE CONTRATOS Y DAÑOS\n"
+            "Expediente N° 12345/2026\n"
+            "CUIJ: J-01-00012345-6/2026-0\n"
+            "Actuación Nº 987654321/2026"
+        ),
+        (
+            "JUZGADO N° 12\nFUERO CIVIL Y COMERCIAL\n\n"
+            "APELLIDO, NOMBRE CONTRA EMPRESA\n"
+            "DEMANDADA S.A. SOBRE CONTRATOS Y DAÑOS\n"
+            "Expte. N° 12345/2026"
+        ),
+        (
+            "JUZGADO N° 12\nFUERO CIVIL Y COMERCIAL\n\n"
+            "APELLIDO, NOMBRE CONTRA EMPRESA\n"
+            "DEMANDADA S.A. SOBRE CONTRATOS Y DAÑOS\n"
+            "CUIJ: J-01-00012345-6/2026-0"
+        ),
+        (
+            "JUZGADO N° 12\nFUERO CIVIL Y COMERCIAL\n\n"
+            "APELLIDO, NOMBRE CONTRA EMPRESA\n"
+            "DEMANDADA S.A. SOBRE CONTRATOS Y DAÑOS\n"
+            "Actuación Nº 987654321/2026"
+        ),
+    ],
+)
+def test_extraer_campos_recuadro_juez_detecta_partes(texto: str) -> None:
+    """Detecta actor y demandado en las variantes del recuadro del juez."""
+    campos = extraer_campos(texto)
+
+    assert campos["actor"] == "APELLIDO, NOMBRE"
+    # Limitación conocida: extraer_partes quita el punto de S.A.
+    assert campos["demandado"] == "EMPRESA DEMANDADA S.A"
+    assert "actor" not in campos["no_detectados"]
+    assert "demandado" not in campos["no_detectados"]
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        (
+            "Autos: PÉREZ, Juan c/ GÓMEZ, Ana s/ DAÑOS Y PERJUICIOS",
+            "PÉREZ, Juan c/ GÓMEZ, Ana s/ DAÑOS Y PERJUICIOS",
+        ),
+        (
+            "Autos: Pérez Juan c/ Gómez Ana s/ Daños y Perjuicios",
+            "Pérez Juan c/ Gómez Ana s/ Daños y Perjuicios",
+        ),
+        (
+            "Autos: PÉREZ JUAN C/ GÓMEZ ANA S/ DAÑOS",
+            "PÉREZ JUAN c/ GÓMEZ ANA s/ DAÑOS",
+        ),
+    ],
+)
+def test_extraer_caratula_formatos_autos(texto: str, esperado: str) -> None:
+    """Reconoce etiquetas Autos y separadores con distintas mayúsculas."""
+    assert extraer_caratula(texto) == esperado
+
+
+def test_extraer_caratula_cedula_con_salto_en_materia() -> None:
+    """Completa la materia de una carátula de cédula partida entre líneas."""
+    texto = (
+        "CÉDULA DE NOTIFICACIÓN ELECTRÓNICA\n"
+        "NÚMERO: 999104 / 2026\n"
+        "Expediente: EXP 999103/2026-0\n"
+        "CUIJ: EXP J-01-00999103-1/2026-0\n"
+        "Observaciones:\n\n"
+        "Hágase saber a Ud. que en los autos caratulados "
+        "APELLIDO, NOMBRE CONTRA EMPRESA DEMANDADA S.A. SOBRE "
+        "CONTRATOS Y\nDAÑOS Expte. Nº 999101/2026-0"
+    )
+
+    assert extraer_caratula(texto) == (
+        "APELLIDO, NOMBRE CONTRA EMPRESA DEMANDADA S.A. "
+        "SOBRE CONTRATOS Y DAÑOS"
+    )
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        (
+            "Abogado ficticio, en los autos caratulados: "
+            "“APELLIDO, NOMBRE CONTRA EMPRESA DEMANDADA S.A. "
+            "SOBRE CONTRATOS Y DAÑOS — RC — BANCOS, PRODUCTOS Y "
+            "SERVICIOS FINANCIEROS” (Expte. N° 999101/2026-0), "
+            "a V.S. digo:"
+        ),
+        (
+            "Abogado ficticio, en los autos caratulados: "
+            "“APELLIDO, NOMBRE CONTRA EMPRESA DEMANDADA S.A. "
+            "SOBRE CONTRATOS Y DAÑOS — RC — BANCOS, PRODUCTOS Y "
+            "SERVICIOS FINANCIEROS”, a V.S. digo:"
+        ),
+    ],
+)
+def test_extraer_caratula_escrito_con_sufijo_de_materia(texto: str) -> None:
+    """Conserva el sufijo temático de un escrito y descarta sus terminadores."""
+    assert extraer_caratula(texto) == (
+        "APELLIDO, NOMBRE CONTRA EMPRESA DEMANDADA S.A. "
+        "SOBRE CONTRATOS Y DAÑOS — RC — BANCOS, PRODUCTOS Y "
+        "SERVICIOS FINANCIEROS"
+    )
+
+
+def test_extraer_caratula_no_corta_materia_con_notificacion() -> None:
+    """No trata una palabra de la materia como terminador de la carátula."""
+    texto = (
+        "Autos caratulados: “ACTOR FICTICIO CONTRA DEMANDADA FICTICIA "
+        "SOBRE DAÑOS POR NOTIFICACIÓN ERRÓNEA”"
+    )
+
+    assert extraer_caratula(texto) == (
+        "ACTOR FICTICIO CONTRA DEMANDADA FICTICIA "
+        "SOBRE DAÑOS POR NOTIFICACIÓN ERRÓNEA"
+    )
+
+
+def test_extraer_caratula_une_contra_partido_por_salto_de_linea() -> None:
+    """Une las partes de una carátula cuando CONTRA inicia otro renglón."""
+    texto = "Autos caratulados: ACTOR FICTICIO\nCONTRA DEMANDADA FICTICIA SOBRE DAÑOS"
+
+    assert extraer_caratula(texto) == (
+        "ACTOR FICTICIO CONTRA DEMANDADA FICTICIA SOBRE DAÑOS"
+    )
+
+
+def test_extraer_caratula_sin_terminador_limita_longitud_y_detecta_actor() -> None:
+    """Limita a 300 caracteres un ancla sin terminador y detecta su actor."""
+    texto = (
+        "Autos caratulados: ACTOR FICTICIO CONTRA DEMANDADA FICTICIA SOBRE "
+        + "DAÑOS " * 60
+    )
+    campos = extraer_campos(texto)
+
+    assert isinstance(campos["caratula"], str)
+    assert len(campos["caratula"]) <= 300
+    assert campos["actor"] == "ACTOR FICTICIO"
+
+
+def test_extraer_campos_no_toma_abogado_como_actor_sin_caratula() -> None:
+    """No infiere actor ni demandado a partir del abogado de una presentación."""
+    texto = (
+        "SE PRESENTA ESPONTÁNEAMENTE. CONTESTA TRASLADO.\n\n"
+        "SEÑOR/A JUEZ/A:\n\n"
+        "Juan López, abogado de la parte demandada, ..."
+    )
+    campos = extraer_campos(texto)
+
+    assert campos["actor"] is None
+    assert campos["demandado"] is None
+    assert "actor" in campos["no_detectados"]
+    assert "demandado" in campos["no_detectados"]
+
+
+def test_extraer_campos_no_detecta_partes_sin_separador() -> None:
+    """Deja sin detectar las partes si la carátula no tiene separador."""
+    campos = extraer_campos("Autos: PÉREZ JUAN Y GÓMEZ ANA SOBRE DAÑOS")
+
+    assert campos["actor"] is None
+    assert campos["demandado"] is None
+    assert "actor" in campos["no_detectados"]
+    assert "demandado" in campos["no_detectados"]

@@ -4,7 +4,7 @@ import re
 import unicodedata
 from datetime import date
 
-from dashboard_expedientes.partes import extraer_partes
+from dashboard_expedientes.partes import _SEPARADOR_PARTES, extraer_partes
 
 
 def _normalizar_texto(texto: str) -> str:
@@ -93,7 +93,76 @@ def extraer_fuero(texto: str) -> str | None:
 
 def extraer_caratula(texto: str) -> str | None:
     """Extrae la carátula, sin comillas, prefijos de expediente ni etiquetas."""
-    lineas = _normalizar_texto(texto).splitlines()[:12]
+    texto_normalizado = _normalizar_texto(texto)
+    ancla_autos = re.compile(
+        r"\bautos\s+caratulados\b\s*[:\-]?\s*",
+        flags=re.IGNORECASE,
+    )
+    terminador_autos = re.compile(
+        r"[”\"]|,\s*a\s+V\.S\.|\b(?:expediente|expte\.?|cuij|"
+        r"actuaci[oó]n)\b",
+        flags=re.IGNORECASE,
+    )
+    for ancla in ancla_autos.finditer(texto_normalizado):
+        candidata = texto_normalizado[ancla.end() :]
+        terminador = terminador_autos.search(candidata)
+        if terminador is not None:
+            candidata = candidata[: terminador.start()]
+        else:
+            candidata = candidata[:300]
+        candidata = re.sub(r"\s+", " ", candidata).strip(
+            " \t\r\n\"'“”‘’«»:;,. "
+        )
+        if candidata and _SEPARADOR_PARTES.search(candidata) is not None:
+            return candidata
+
+    lineas = texto_normalizado.splitlines()[:12]
+    fuero = extraer_fuero(texto_normalizado)
+    indice_fuero: int | None = None
+    for indice, linea in enumerate(lineas):
+        etiqueta_fuero = re.match(
+            r"^\s*fuero\s+(.+?)\s*$",
+            linea,
+            flags=re.IGNORECASE,
+        )
+        if etiqueta_fuero is None:
+            continue
+        fuero_etiquetado = extraer_fuero(
+            f"JUZGADO EN LO {etiqueta_fuero.group(1)} N° 1"
+        )
+        if fuero_etiquetado is not None and (
+            fuero is None or fuero_etiquetado == fuero
+        ):
+            indice_fuero = indice
+            break
+
+    if indice_fuero is not None:
+        inicio_caratula = indice_fuero + 1
+        while (
+            inicio_caratula < len(lineas)
+            and not lineas[inicio_caratula].strip()
+        ):
+            inicio_caratula += 1
+
+        terminador_recuadro = re.compile(
+            r"^\s*(?:expediente|expte\.?|cuij|actuaci[oó]n)\b",
+            flags=re.IGNORECASE,
+        )
+        fragmentos: list[str] = []
+        for linea in lineas[inicio_caratula:]:
+            if terminador_recuadro.match(linea):
+                break
+            if len(fragmentos) == 3:
+                break
+            fragmentos.append(linea.strip())
+
+        candidata_recuadro = " ".join(fragmentos).strip()
+        if (
+            candidata_recuadro
+            and _SEPARADOR_PARTES.search(candidata_recuadro) is not None
+        ):
+            return candidata_recuadro
+
     encabezado = re.compile(
         r"^(?:poder\s+judicial|encabezado|juzgado|providencia|expediente|"
         r"expte\.?|nro\.?|señor|señora|sr\.|sra\.|juez|autos|"
