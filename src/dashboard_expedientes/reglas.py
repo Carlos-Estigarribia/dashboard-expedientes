@@ -524,7 +524,7 @@ _ALTERNATIVAS_NUMERO = "|".join(
     for palabras in sorted(_VALORES_EN_PALABRAS, key=len, reverse=True)
 )
 _PATRON_PLAZO = re.compile(
-    rf"\bplazo\s+de\s+(?P<palabras>{_ALTERNATIVAS_NUMERO}|\d+)"
+        rf"\b(?:plazo|termino)\s+de\s+(?P<palabras>{_ALTERNATIVAS_NUMERO}|\d+)"
     r"(?:\s*\(\s*(?P<numero>\d+)\s*\))?",
     flags=re.IGNORECASE,
 )

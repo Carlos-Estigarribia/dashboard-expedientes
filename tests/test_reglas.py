@@ -496,6 +496,10 @@ def test_escrito_de_parte_sin_encabezado_no_infiere_campos(
         ("Cumpla en el plazo de cinco días hábiles.", 5),
         ("Cumpla en el plazo de cinco\n días hábiles.", 5),
         ("No se indica término.", None),
+        ("Traslado a la contraria por el término de tres (3) días (art. 83 del CPJRC). Notifíquese.", 3),
+        ("Córrase traslado por el término de cinco días.", 5),
+        ("Córrase traslado por el término de 10 días.", 10),
+        ("El término de prueba vence mañana.", None),
     ],
 )
 def test_extraer_plazo_dias(texto: str, esperado: int | None) -> None:
