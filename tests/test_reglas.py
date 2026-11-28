@@ -760,4 +760,22 @@ def test_juzgado_con_sigla_en_encabezado_de_cedula():
         "SECRETARIA UNICA\n"
     )
     assert extraer_juzgado(texto) == "JUZGADO RC N° 26"
-        
+    
+
+def test_fuero_con_sigla_rc_es_contencioso_administrativo():
+    texto = (
+        "PODER JUDICIAL RC\n"
+        "de la CIUDAD AUTÓNOMA DE BUENOS AIRES\n"
+        "JUZGADO RC N° 26 CÉDULA DE NOTIFICACIÓN ELECTRÓNICA\n"
+        "SECRETARIA UNICA\n"
+    )
+    assert extraer_fuero(texto) == "Contencioso Administrativo"
+
+
+def test_fuero_con_sigla_rc_en_linea_tribunal():
+    texto = (
+        "SEÑOR JUEZ:\n"
+        + "texto de relleno del escrito.\n" * 12
+        + "Tribunal: JUZGADO RC N° 25 - CAYT - SECRETARIA UNICA\n"
+    )
+    assert extraer_fuero(texto) == "Contencioso Administrativo"        

@@ -113,6 +113,11 @@ def extraer_fuero(texto: str) -> str | None:
 
     if re.search(r"\bdel\s+trabajo\b", juzgado_sin_tildes, flags=re.IGNORECASE):
         return "Laboral"
+    
+    # En CABA, "RC" = Relaciones de Consumo, que corresponde al fuero
+    # Contencioso Administrativo, Tributario y de Relaciones de Consumo.
+    if re.search(r"\bjuzgado\s+rc\b", juzgado_sin_tildes, flags=re.IGNORECASE):
+        return "Contencioso Administrativo"
 
     for frase in (r"\ben\s+lo\s+", r"\bjuzgado\b\s+"):
         inicio = re.search(frase, juzgado_sin_tildes, flags=re.IGNORECASE)
