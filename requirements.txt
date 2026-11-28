@@ -5,4 +5,7 @@ streamlit==1.67.0
 plotly==7.1.0
 holidays==0.108
 pytest==9.2.0
+pytesseract==0.3.13
+pymupdf==2.2
+pillow==13.0.0
 es_core_news_md @ https://github.com/explosion/spacy-models/releases/download/es_core_news_md-3.8.0/es_core_news_md-3.8.0-py3-none-any.whl
