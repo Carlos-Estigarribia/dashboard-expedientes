@@ -12,3 +12,10 @@ __pycache__/
 
 .pytest_cache/
 !samples/*.pdf
+
+*.csv
+!samples/*.csv
+
+.env
+*.csv
+!samples/*.csv
