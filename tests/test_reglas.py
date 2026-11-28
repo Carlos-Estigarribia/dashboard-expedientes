@@ -778,4 +778,48 @@ def test_fuero_con_sigla_rc_en_linea_tribunal():
         + "texto de relleno del escrito.\n" * 12
         + "Tribunal: JUZGADO RC N° 25 - CAYT - SECRETARIA UNICA\n"
     )
-    assert extraer_fuero(texto) == "Contencioso Administrativo"        
+    assert extraer_fuero(texto) == "Contencioso Administrativo"      
+    
+    
+def test_caratula_providencia_en_linea_propia():
+    texto = (
+        "JUZGADO DE 1RA INSTANCIA EN LO CONTENCIOSO ADMINISTRATIVO, TRIBUTARIO Y DE REL. DE\n"
+        "CONSUMO Nº 26 SECRETARIA UNICA\n"
+        "XXXX XXXX , XXXX CONTRA BANCO XXXX ARGENTINA SOCIEDAD ANONIMA\n"
+        "SOBRE CONTRATOS Y DAÑOS - RC - BANCOS, PRODUCTOS Y SERVICIOS FINANCIEROS\n"
+        "Número: EXP 999100/2026-0\n"
+    )
+    campos = extraer_campos(texto)
+    assert campos["caratula"] is not None
+    assert campos["actor"] is not None
+    assert campos["demandado"].upper().startswith("BANCO")
+    assert campos["numero_expediente"] is not None
+
+
+def test_caratula_entre_comillas_en_escrito_de_parte():
+    texto = (
+        "Señor Juez:\n"
+        "XXXX, abogado inscripto, en nombre y representación de BANCO XXXX S.A.,\n"
+        "en los autos caratulados:\n"
+        "“XXXX XXXX, XXXX CONTRA BANCO XXXX\n"
+        "ARGENTINA SOCIEDAD ANONIMA SOBRE CONTRATOS Y DAÑOS - RC -\n"
+        "BANCOS, PRODUCTOS Y SERVICIOS FINANCIEROS” (Expte. 999100/2026-0), a\n"
+        "V.S. me presento y digo:\n"
+    )
+    campos = extraer_campos(texto)
+    assert campos["caratula"] is not None
+    assert campos["actor"] is not None
+    assert campos["demandado"].upper().startswith("BANCO")
+    assert campos["numero_expediente"] is not None
+    
+    
+def test_numero_expediente_rotulado_numero_no_toma_cuij():
+    texto = (
+        "Número: EXP 999100/2026-0\n"
+        "CUIJ: EXP J-01-00999100-9/2026-0\n"
+    )
+    numero = extraer_numero_expediente(texto)
+    assert numero is not None
+    assert "999100/2026" in numero
+    assert "J-01" not in numero
+ 

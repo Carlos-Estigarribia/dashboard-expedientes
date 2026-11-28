@@ -132,6 +132,23 @@ def extraer_fuero(texto: str) -> str | None:
     return None
 
 
+def _caratula_en_linea_propia(lineas: list[str]) -> str | None:
+    """Carátula de providencias: línea en mayúsculas con CONTRA, más su línea SOBRE."""
+    for indice, linea in enumerate(lineas):
+        texto = linea.strip()
+        if not texto or texto != texto.upper():
+            continue
+        if _SEPARADOR_PARTES.search(texto) is None:
+            continue
+        if indice + 1 < len(lineas) and re.match(
+            r"^\s*sobre\b", lineas[indice + 1], flags=re.IGNORECASE
+        ):
+            texto += " " + lineas[indice + 1].strip()
+        texto = re.sub(r"\s+", " ", texto)
+        return re.sub(r"\s+,", ",", texto)
+    return None
+
+
 def extraer_caratula(texto: str) -> str | None:
     """Extrae la carátula, sin comillas, prefijos de expediente ni etiquetas."""
     texto_normalizado = _normalizar_texto(texto)
@@ -203,6 +220,10 @@ def extraer_caratula(texto: str) -> str | None:
             and _SEPARADOR_PARTES.search(candidata_recuadro) is not None
         ):
             return candidata_recuadro
+
+    en_linea_propia = _caratula_en_linea_propia(lineas)
+    if en_linea_propia is not None:
+        return en_linea_propia
 
     encabezado = re.compile(
         r"^(?:poder\s+judicial|encabezado|juzgado|providencia|expediente|"
@@ -317,7 +338,7 @@ def _limpiar_prefijo_caratula(linea: str) -> str:
 _PATRON_NUMERO_EXPEDIENTE = re.compile(
     r"\b(?:(?:expediente|expte\.?)\s*"
     r"(?:(?:n\s*(?:[°º]|ro\.?)|nro\.?)\s*)?|"
-    r"nro\.?\s+de\s+causa|n(?:ro|u|ú)mero\.?\s+de\s+causa)"
+    r"nro\.?\s+de\s+causa|n(?:ro|u|ú)mero\.?\s+de\s+causa|n(?:u|ú)mero(?=\s*:))"
     r"\s*[:\-]?\s*"
     r"(?P<numero>(?:[A-Z]{1,6}\s+)?\d[\d.-]*/\d{4}|[A-Z]{1,6}-\d+-\d{4})\b",
     flags=re.IGNORECASE,
