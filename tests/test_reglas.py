@@ -717,3 +717,47 @@ def test_extraer_campos_no_detecta_partes_sin_separador() -> None:
     assert campos["demandado"] is None
     assert "actor" in campos["no_detectados"]
     assert "demandado" in campos["no_detectados"]
+    
+
+def test_juzgado_caba_consumo_con_texto_intermedio():
+    texto = (
+        "2026 - Año del 30° Aniversario de la sanción de la Constitución\n"
+        "JUZGADO DE 1RA INSTANCIA EN LO CONTENCIOSO ADMINISTRATIVO, TRIBUTARIO Y DE REL. DE\n"
+        "CONSUMO Nº 27 SECRETARIA UNICA\n"
+        "XXXX, XXXX CONTRA XXXX SOBRE CONTRATOS Y DAÑOS\n"
+    )
+    juzgado = extraer_juzgado(texto)
+    assert juzgado is not None
+    assert juzgado.upper().endswith("CONSUMO Nº 27")
+    assert extraer_fuero(texto) == "Contencioso Administrativo"
+
+
+def test_juzgado_no_toma_cita_de_jurisprudencia_en_el_cuerpo():
+    texto = (
+        "SEÑOR JUEZ:\n"
+        + "texto de relleno del escrito.\n" * 12
+        + "se citó un fallo del Juzgado Comercial N°\n"
+        "5, Secretaría N° 9; y otro del Juzgado Federal Civil y Comercial N° 4.\n"
+    )
+    assert extraer_juzgado(texto) is None
+    assert extraer_fuero(texto) is None
+
+
+def test_juzgado_toma_la_linea_tribunal_en_escritos_de_parte():
+    texto = (
+        "SEÑOR JUEZ:\n"
+        + "texto de relleno del escrito.\n" * 12
+        + "Tribunal: JUZGADO RC N° 25 - CAYT - SECRETARIA UNICA\n"
+    )
+    assert extraer_juzgado(texto) == "JUZGADO RC N° 25"
+    
+
+def test_juzgado_con_sigla_en_encabezado_de_cedula():
+    texto = (
+        "PODER JUDICIAL RC\n"
+        "de la CIUDAD AUTÓNOMA DE BUENOS AIRES\n"
+        "JUZGADO RC N° 26 CÉDULA DE NOTIFICACIÓN ELECTRÓNICA\n"
+        "SECRETARIA UNICA\n"
+    )
+    assert extraer_juzgado(texto) == "JUZGADO RC N° 26"
+        

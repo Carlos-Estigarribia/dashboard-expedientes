@@ -32,29 +32,65 @@ _PATRON_JUZGADO = re.compile(
     r"(?:\s+en\s+lo)?"
     r"\s+(?:del\s+trabajo|civil(?:\s+y\s+comercial)?|comercial|laboral|"
     r"penal|federal|contencioso\s+administrativo|familia)"
-    r"\s*(?:(?:n\s*(?:[°º]|ro\.?)|nro\.?)\s*)?\d+\b",
+    r"(?:"
+    r"\s*(?:(?:n\s*(?:[°º]|ro\.?)|nro\.?)\s*)?\d+\b"
+    r"|[^\d]{1,80}?\s(?:n\s*(?:[°º]|ro\.?)|nro\.?)\s*\d+\b"
+    r")",
     flags=re.IGNORECASE,
 )
 
 
+_LINEAS_ENCABEZADO = 10
+
+_PATRON_TRIBUNAL = re.compile(
+    r"^[ \t]*tribunal[ \t]*:[ \t]*(.+)$",
+    flags=re.IGNORECASE | re.MULTILINE,
+)
+
+_PATRON_JUZGADO_SIGLA = re.compile(
+    r"\bjuzgado\s+[a-z]{2,6}\s+(?:n\s*(?:[°º]|ro\.?)|nro\.?)\s*\d+\b",
+    flags=re.IGNORECASE,
+)
+
+
+def _buscar_juzgado(zona: str) -> str | None:
+    """Busca un juzgado dentro de una zona de texto ya acotada."""
+    normalizado = _normalizar_texto(zona)
+    sin_tildes = _sin_tildes(normalizado)
+
+    coincidencia = _PATRON_JUZGADO.search(sin_tildes)
+    if coincidencia is not None:
+        juzgado = normalizado[coincidencia.start() : coincidencia.end()]
+        resto = normalizado[coincidencia.end() :]
+        departamento = re.match(
+            r"\s*[-–—]\s*Departamento\s+Judicial\s+de\s+([^\n,;.!?]+)",
+            resto,
+            flags=re.IGNORECASE,
+        )
+        if departamento is not None:
+            juzgado += f" - Departamento Judicial de {departamento.group(1).strip()}"
+        return re.sub(r"\s+", " ", juzgado).strip()
+
+    sigla = _PATRON_JUZGADO_SIGLA.search(sin_tildes)
+    if sigla is not None:
+        return re.sub(r"\s+", " ", normalizado[sigla.start() : sigla.end()]).strip()
+    return None
+
+
 def extraer_juzgado(texto: str) -> str | None:
-    """Extrae el nombre del juzgado hasta su número, conservando su escritura."""
-    normalizado = _normalizar_texto(texto)
-    coincidencia = _PATRON_JUZGADO.search(_sin_tildes(normalizado))
-    if coincidencia is None:
-        return None
+    """Extrae el juzgado solo de la línea «Tribunal:» o de las primeras líneas.
 
-    juzgado = normalizado[coincidencia.start() : coincidencia.end()]
-    resto = normalizado[coincidencia.end() :]
-    departamento = re.match(
-        r"\s*[-–—]\s*Departamento\s+Judicial\s+de\s+([^\n,;.!?]+)",
-        resto,
-        flags=re.IGNORECASE,
-    )
-    if departamento is not None:
-        juzgado += f" - Departamento Judicial de {departamento.group(1).strip()}"
+    Buscar en todo el texto toma citas de jurisprudencia del relato como si
+    fueran el juzgado de la causa.
+    """
+    tribunal = _PATRON_TRIBUNAL.search(texto)
+    if tribunal is not None:
+        juzgado = _buscar_juzgado(tribunal.group(1))
+        if juzgado is not None:
+            return juzgado
 
-    return re.sub(r"\s+", " ", juzgado).strip()
+    encabezado = "\n".join(texto.splitlines()[:_LINEAS_ENCABEZADO])
+    return _buscar_juzgado(encabezado)
 
 
 def extraer_fuero(texto: str) -> str | None:
