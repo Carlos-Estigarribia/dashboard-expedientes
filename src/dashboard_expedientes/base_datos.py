@@ -8,6 +8,15 @@ from datetime import datetime
 from pathlib import Path
 
 RUTA_BASE_DATOS = Path(__file__).resolve().parents[2] / "data" / "expedientes.db"
+ESTADOS_REVISION = {"pendiente", "confirmado", "corregido", "descartado"}
+CAMPOS_EDITABLES = {
+    "caratula",
+    "numero_expediente",
+    "juzgado",
+    "fecha_escrito",
+    "fecha_providencia",
+    "plazo_dias",
+}
 
 
 def _preparar_ruta(ruta: str | Path) -> Path:
@@ -35,7 +44,8 @@ def inicializar(ruta: str | Path = RUTA_BASE_DATOS) -> None:
                     fecha_providencia TEXT,
                     plazo_dias INTEGER,
                     no_detectados TEXT NOT NULL,
-                    fecha_carga TEXT NOT NULL
+                    fecha_carga TEXT NOT NULL,
+                    estado_revision TEXT NOT NULL DEFAULT 'pendiente'
                 )
                 """
             )
@@ -45,11 +55,21 @@ def inicializar(ruta: str | Path = RUTA_BASE_DATOS) -> None:
                     "PRAGMA table_info(expedientes)"
                 ).fetchall()
             }
-            for columna in ("caratula", "numero_expediente"):
-                if columna not in columnas:
-                    conexion.execute(
-                        f"ALTER TABLE expedientes ADD COLUMN {columna} TEXT"
-                    )
+            if "caratula" not in columnas:
+                conexion.execute(
+                    "ALTER TABLE expedientes ADD COLUMN caratula TEXT"
+                )
+            if "numero_expediente" not in columnas:
+                conexion.execute(
+                    "ALTER TABLE expedientes ADD COLUMN numero_expediente TEXT"
+                )
+            if "estado_revision" not in columnas:
+                conexion.execute(
+                    """
+                    ALTER TABLE expedientes
+                    ADD COLUMN estado_revision TEXT NOT NULL DEFAULT 'pendiente'
+                    """
+                )
 
 
 def guardar_expediente(
@@ -98,16 +118,100 @@ def guardar_expediente(
             )
 
 
+def actualizar_expediente(
+    ruta: str | Path,
+    identificador: int,
+    campos: dict[str, object],
+    estado: str,
+) -> None:
+    """Actualiza campos editables y el estado de revisión de un expediente."""
+    if estado not in ESTADOS_REVISION:
+        raise ValueError(f"Estado de revisión no válido: {estado}")
+
+    cambios = {
+        nombre: valor
+        for nombre, valor in campos.items()
+        if nombre in CAMPOS_EDITABLES
+    }
+    cambios = {
+        nombre: (
+            None
+            if isinstance(valor, str) and not valor.strip()
+            else valor
+        )
+        for nombre, valor in cambios.items()
+    }
+
+    inicializar(ruta)
+    ruta_base = _preparar_ruta(ruta)
+    with closing(sqlite3.connect(ruta_base)) as conexion:
+        with conexion:
+            fila = conexion.execute(
+                "SELECT no_detectados FROM expedientes WHERE id = ?",
+                (identificador,),
+            ).fetchone()
+            if fila is None:
+                raise ValueError(f"No existe el expediente con id {identificador}")
+
+            no_detectados = json.loads(str(fila[0]))
+            if not isinstance(no_detectados, list):
+                raise ValueError("La lista no_detectados de SQLite no es válida")
+            for nombre, valor in cambios.items():
+                if valor is not None:
+                    no_detectados = [
+                        campo for campo in no_detectados if campo != nombre
+                    ]
+
+            cambios["no_detectados"] = json.dumps(
+                no_detectados,
+                ensure_ascii=False,
+            )
+            cambios["estado_revision"] = estado
+            asignaciones = ", ".join(
+                f"{nombre} = ?" for nombre in cambios
+            )
+            conexion.execute(
+                f"UPDATE expedientes SET {asignaciones} WHERE id = ?",
+                (*cambios.values(), identificador),
+            )
+
+
+def cambiar_estado(
+    ruta: str | Path,
+    identificador: int,
+    estado: str,
+) -> None:
+    """Cambia únicamente el estado de revisión de un expediente."""
+    if estado not in ESTADOS_REVISION:
+        raise ValueError(f"Estado de revisión no válido: {estado}")
+
+    inicializar(ruta)
+    ruta_base = _preparar_ruta(ruta)
+    with closing(sqlite3.connect(ruta_base)) as conexion:
+        with conexion:
+            cursor = conexion.execute(
+                "UPDATE expedientes SET estado_revision = ? WHERE id = ?",
+                (estado, identificador),
+            )
+            if cursor.rowcount == 0:
+                raise ValueError(f"No existe el expediente con id {identificador}")
+
+
 def listar_expedientes(
     ruta: str | Path = RUTA_BASE_DATOS,
+    incluir_descartados: bool = False,
 ) -> list[dict[str, object]]:
-    """Devuelve los expedientes guardados, con los campos ausentes como lista."""
+    """Devuelve expedientes no descartados, salvo que se soliciten todos."""
     inicializar(ruta)
     ruta_base = _preparar_ruta(ruta)
     with closing(sqlite3.connect(ruta_base)) as conexion:
         conexion.row_factory = sqlite3.Row
+        consulta = "SELECT * FROM expedientes"
+        if not incluir_descartados:
+            consulta += " WHERE estado_revision != 'descartado'"
+        consulta += " ORDER BY id"
         filas = conexion.execute(
-            "SELECT * FROM expedientes ORDER BY id"
+            consulta
         ).fetchall()
 
     expedientes: list[dict[str, object]] = []

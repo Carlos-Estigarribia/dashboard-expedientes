@@ -2,7 +2,9 @@
 
 import tempfile
 import unicodedata
+from collections.abc import Mapping
 from datetime import date
+from numbers import Real
 from pathlib import Path
 
 import pandas as pd
@@ -11,6 +13,8 @@ from streamlit.runtime.uploaded_file_manager import UploadedFile
 
 from dashboard_expedientes.base_datos import (
     RUTA_BASE_DATOS,
+    actualizar_expediente,
+    cambiar_estado,
     guardar_expediente,
     inicializar,
     listar_expedientes,
@@ -37,6 +41,14 @@ ESTADOS_PRIORIDAD = (
     "inactividad",
     "sin_urgencia",
     "revision_manual",
+)
+CAMPOS_EDITABLES = (
+    "caratula",
+    "numero_expediente",
+    "juzgado",
+    "fecha_escrito",
+    "fecha_providencia",
+    "plazo_dias",
 )
 
 
@@ -122,12 +134,16 @@ def _crear_tabla(
         vencimiento = calculos["vencimiento"]
         filas.append(
             {
-                "caratula": _valor_visible(expediente.get("caratula")),
-                "numero_expediente": _valor_visible(
-                    expediente.get("numero_expediente")
-                ),
+                "id": expediente.get("id"),
+                "caratula": expediente.get("caratula") or "",
+                "numero_expediente": expediente.get("numero_expediente") or "",
                 "archivo": expediente.get("archivo", MENSAJE_NO_DETECTADO),
-                "juzgado": _valor_visible(expediente.get("juzgado")),
+                "juzgado": expediente.get("juzgado") or "",
+                "fecha_escrito": expediente.get("fecha_escrito") or "",
+                "fecha_providencia": (
+                    expediente.get("fecha_providencia") or ""
+                ),
+                "plazo_dias": expediente.get("plazo_dias"),
                 "fuero": _valor_visible(expediente.get("fuero")),
                 "vencimiento": (
                     vencimiento.strftime("%d-%m-%Y")
@@ -143,23 +159,37 @@ def _crear_tabla(
                 "prioridad": estado,
                 "motivo": calculos["motivo"],
                 "score": calculos["score"],
+                "estado_revision": expediente.get(
+                    "estado_revision",
+                    "pendiente",
+                ),
+                "Confirmar": False,
+                "Descartar": False,
             }
         )
 
     columnas = [
+        "id",
         "caratula",
         "numero_expediente",
         "prioridad",
         "archivo",
+        "fecha_escrito",
+        "fecha_providencia",
+        "plazo_dias",
         "vencimiento",
         "días hábiles restantes",
         "motivo",
         "días sin movimiento",
         "fuero",
         "juzgado",
+        "estado_revision",
+        "Confirmar",
+        "Descartar",
         "score",
     ]
     tabla = pd.DataFrame(filas, columns=columnas)
+    tabla["plazo_dias"] = pd.array(tabla["plazo_dias"], dtype="Int64")
     return tabla.sort_values("score", ascending=False, kind="stable")
 
 
@@ -217,6 +247,99 @@ def _colorear_fila(fila: pd.Series) -> list[str]:
     return [estilo] * len(fila)
 
 
+def _normalizar_valor_editor(valor: object) -> object:
+    """Convierte celdas vacías del editor a None y recorta textos."""
+    if valor is None or pd.isna(valor):
+        return None
+    if isinstance(valor, str):
+        return valor.strip() or None
+    return valor
+
+
+def _validar_cambios_editables(
+    fila: Mapping[str, object],
+    original: Mapping[str, object],
+) -> tuple[dict[str, object], list[str]]:
+    """Valida solo los campos editados y devuelve cambios listos para guardar."""
+    cambios: dict[str, object] = {}
+    errores: list[str] = []
+    campos_fecha = {"fecha_escrito", "fecha_providencia"}
+
+    for nombre in CAMPOS_EDITABLES:
+        valor = _normalizar_valor_editor(fila.get(nombre))
+        valor_original = _normalizar_valor_editor(original.get(nombre))
+        if (
+            nombre == "plazo_dias"
+            and isinstance(valor, Real)
+            and not isinstance(valor, bool)
+            and float(valor).is_integer()
+        ):
+            valor = int(valor)
+        if valor == valor_original:
+            continue
+
+        if nombre in campos_fecha and valor is not None:
+            if not isinstance(valor, str):
+                errores.append(f"{nombre} debe usar el formato AAAA-MM-DD")
+                continue
+            try:
+                fecha = date.fromisoformat(valor)
+            except ValueError:
+                errores.append(f"{nombre} debe usar el formato AAAA-MM-DD")
+                continue
+            if fecha.isoformat() != valor:
+                errores.append(f"{nombre} debe usar el formato AAAA-MM-DD")
+                continue
+        elif nombre == "plazo_dias" and valor is not None:
+            if (
+                isinstance(valor, bool)
+                or not isinstance(valor, Real)
+                or not float(valor).is_integer()
+                or valor < 0
+            ):
+                errores.append(
+                    "plazo_dias debe ser un entero mayor o igual a 0"
+                )
+                continue
+            valor = int(valor)
+        elif nombre not in campos_fecha and nombre != "plazo_dias":
+            if valor is not None and not isinstance(valor, str):
+                errores.append(f"{nombre} debe ser texto")
+                continue
+
+        cambios[nombre] = valor
+
+    return cambios, errores
+
+
+def _guardar_fila_editada(
+    ruta_base: Path,
+    fila: Mapping[str, object],
+    original: Mapping[str, object],
+) -> tuple[bool, list[str]]:
+    """Valida y aplica la acción elegida para una fila del editor."""
+    identificador = int(fila["id"])
+    if bool(fila.get("Descartar", False)):
+        cambiar_estado(ruta_base, identificador, "descartado")
+        return True, []
+
+    cambios, errores = _validar_cambios_editables(fila, original)
+    if errores:
+        return False, errores
+    if cambios:
+        actualizar_expediente(
+            ruta_base,
+            identificador,
+            cambios,
+            "corregido",
+        )
+        return True, []
+    if bool(fila.get("Confirmar", False)):
+        cambiar_estado(ruta_base, identificador, "confirmado")
+        return True, []
+    return False, []
+
+
 def _mostrar_resumen_carga(estados: list[str]) -> None:
     """Muestra un único resumen de carga sin exponer datos del PDF."""
     errores = estados.count("error")
@@ -262,7 +385,14 @@ def main() -> None:
     elif archivos_subidos:
         _mostrar_resumen_carga(estados_carga)
 
-    expedientes = listar_expedientes(RUTA_BASE_DATOS)
+    mostrar_descartados = st.sidebar.checkbox(
+        "Mostrar descartados",
+        value=False,
+    )
+    expedientes = listar_expedientes(
+        RUTA_BASE_DATOS,
+        incluir_descartados=mostrar_descartados,
+    )
     tabla = _crear_tabla(expedientes, hoy)
     texto_busqueda = st.sidebar.text_input(
         "Buscar por carátula, número, archivo o juzgado"
@@ -284,6 +414,13 @@ def main() -> None:
     metricas[2].metric("Inactividad", conteos["inactividad"])
     metricas[3].metric("Total", len(expedientes))
 
+    errores_previos = st.session_state.pop(
+        "errores_validacion_editor",
+        [],
+    )
+    for error in errores_previos:
+        st.error(error)
+
     st.subheader("Expedientes")
     if tabla.empty:
         st.info("Todavía no hay expedientes cargados.")
@@ -291,25 +428,100 @@ def main() -> None:
         st.info("No hay expedientes que coincidan con los filtros.")
     else:
         tabla_visible = tabla_filtrada.drop(columns=["score"])
-        st.dataframe(
+        version_editor = int(st.session_state.get("version_editor", 0))
+        tabla_editada = st.data_editor(
             tabla_visible.style.apply(_colorear_fila, axis=1),
+            column_order=[
+                "caratula",
+                "numero_expediente",
+                "prioridad",
+                "archivo",
+                "juzgado",
+                "fecha_escrito",
+                "fecha_providencia",
+                "plazo_dias",
+                "vencimiento",
+                "días hábiles restantes",
+                "motivo",
+                "días sin movimiento",
+                "fuero",
+                "estado_revision",
+                "Confirmar",
+                "Descartar",
+            ],
             column_config={
                 "caratula": st.column_config.TextColumn(
-                    "carátula",
+                    "Carátula",
                     width="large",
                 ),
                 "numero_expediente": st.column_config.TextColumn(
-                    "número de expediente",
+                    "Número de expediente",
                     width="medium",
                 ),
                 "juzgado": st.column_config.TextColumn(
-                    "juzgado",
+                    "Juzgado",
                     width="small",
-                )
+                ),
+                "fecha_escrito": st.column_config.TextColumn(
+                    "Fecha del escrito (AAAA-MM-DD)",
+                ),
+                "fecha_providencia": st.column_config.TextColumn(
+                    "Fecha de providencia (AAAA-MM-DD)",
+                ),
+                "plazo_dias": st.column_config.NumberColumn(
+                    "Plazo (días)",
+                    min_value=0,
+                    step=1,
+                    format="%d",
+                ),
+                "estado_revision": st.column_config.TextColumn("Estado"),
+                "Confirmar": st.column_config.CheckboxColumn("Confirmar"),
+                "Descartar": st.column_config.CheckboxColumn("Descartar"),
             },
+            disabled=[
+                "id",
+                "prioridad",
+                "archivo",
+                "vencimiento",
+                "días hábiles restantes",
+                "motivo",
+                "días sin movimiento",
+                "fuero",
+                "estado_revision",
+            ],
             hide_index=True,
             width="stretch",
+            key=f"editor_expedientes_{version_editor}",
         )
+        if st.button("Guardar cambios"):
+            originales = {
+                int(expediente["id"]): expediente
+                for expediente in expedientes
+            }
+            cambios_guardados = 0
+            errores: list[str] = []
+            for _, fila in tabla_editada.iterrows():
+                fila_editada = fila.to_dict()
+                identificador = int(fila_editada["id"])
+                guardado, errores_fila = _guardar_fila_editada(
+                    RUTA_BASE_DATOS,
+                    fila_editada,
+                    originales[identificador],
+                )
+                cambios_guardados += int(guardado)
+                errores.extend(
+                    f"Fila {identificador} ({fila_editada['archivo']}): {error}"
+                    for error in errores_fila
+                )
+
+            if errores:
+                st.session_state["errores_validacion_editor"] = errores
+            if cambios_guardados:
+                st.session_state["version_editor"] = version_editor + 1
+            if cambios_guardados or errores:
+                st.rerun()
+            else:
+                st.info("No hay cambios para guardar.")
 
 
 if __name__ == "__main__":

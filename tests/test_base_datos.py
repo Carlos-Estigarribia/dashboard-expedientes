@@ -4,6 +4,8 @@ import sqlite3
 from pathlib import Path
 
 from dashboard_expedientes.base_datos import (
+    actualizar_expediente,
+    cambiar_estado,
     guardar_expediente,
     inicializar,
     listar_expedientes,
@@ -112,3 +114,79 @@ def test_inicializar_migra_una_base_existente_sin_perder_datos(
     assert expedientes[0]["juzgado"] == "Juzgado de prueba"
     assert expedientes[0]["caratula"] is None
     assert expedientes[0]["numero_expediente"] is None
+    assert expedientes[0]["estado_revision"] == "pendiente"
+
+
+def test_actualizar_fecha_cambia_estado_y_quita_campo_no_detectado(
+    tmp_path: Path,
+) -> None:
+    """Guarda la corrección y actualiza la lista de campos faltantes."""
+    ruta = tmp_path / "expedientes.db"
+    guardar_expediente(
+        ruta,
+        "escrito_sintetico.pdf",
+        {
+            "fecha_escrito": None,
+            "no_detectados": ["fecha_escrito", "juzgado"],
+        },
+    )
+    identificador = listar_expedientes(ruta)[0]["id"]
+
+    actualizar_expediente(
+        ruta,
+        int(identificador),
+        {"fecha_escrito": "2026-11-02", "fuero": "Ignorado"},
+        "corregido",
+    )
+
+    expediente = listar_expedientes(ruta)[0]
+    assert expediente["fecha_escrito"] == "2026-11-02"
+    assert expediente["estado_revision"] == "corregido"
+    assert expediente["no_detectados"] == ["juzgado"]
+    assert expediente["fuero"] is None
+
+
+def test_descartar_oculta_y_puede_incluirse_en_el_listado(
+    tmp_path: Path,
+) -> None:
+    """Los descartados se excluyen por defecto y aparecen si se solicitan."""
+    ruta = tmp_path / "expedientes.db"
+    guardar_expediente(
+        ruta,
+        "escrito_sintetico.pdf",
+        {"caratula": "CARÁTULA SINTÉTICA", "no_detectados": []},
+    )
+    identificador = listar_expedientes(ruta)[0]["id"]
+
+    cambiar_estado(ruta, int(identificador), "descartado")
+
+    assert listar_expedientes(ruta) == []
+    descartados = listar_expedientes(ruta, incluir_descartados=True)
+    assert len(descartados) == 1
+    assert descartados[0]["estado_revision"] == "descartado"
+
+
+def test_cambiar_estado_no_modifica_campos_del_expediente(
+    tmp_path: Path,
+) -> None:
+    """Confirmar modifica el estado sin alterar los campos guardados."""
+    ruta = tmp_path / "expedientes.db"
+    guardar_expediente(
+        ruta,
+        "escrito_sintetico.pdf",
+        {
+            "caratula": "CARÁTULA SINTÉTICA",
+            "fecha_escrito": "2026-11-01",
+            "plazo_dias": 5,
+            "no_detectados": [],
+        },
+    )
+    identificador = listar_expedientes(ruta)[0]["id"]
+
+    cambiar_estado(ruta, int(identificador), "confirmado")
+
+    expediente = listar_expedientes(ruta)[0]
+    assert expediente["estado_revision"] == "confirmado"
+    assert expediente["caratula"] == "CARÁTULA SINTÉTICA"
+    assert expediente["fecha_escrito"] == "2026-11-01"
+    assert expediente["plazo_dias"] == 5

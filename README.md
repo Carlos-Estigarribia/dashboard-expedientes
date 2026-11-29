@@ -55,6 +55,11 @@ desde archivos temporales que se eliminan al terminar; los campos extraídos,
 pero no el texto del escrito, quedan en la base. También se pueden cargar los
 PDF de ejemplo desde la barra lateral.
 
+En la tabla se pueden corregir carátula, número, juzgado, fechas y plazo, y
+guardar los cambios para recalcular prioridades. También se puede confirmar o
+descartar cada expediente; los descartados se ocultan por defecto y pueden
+mostrarse desde la barra lateral.
+
 El OCR está habilitado por defecto y requiere Tesseract instalado. Para
 deshabilitarlo (por ejemplo, al reproducir una evaluación), establecer
 `USAR_OCR=false` en el entorno antes de iniciar la aplicación o el evaluador.
@@ -63,3 +68,12 @@ detectables en el texto y registra una advertencia.
 
 Los PDF reales y la base de datos local viven en `data/`, excluida de Git junto
 con los archivos `*.pdf`, `*.db` y el entorno `.venv/`.
+
+### Inicio rápido (Windows)
+
+Desde la carpeta del proyecto, en PowerShell:
+
+    .\iniciar_panel.bat
+
+El panel se abre en http://localhost:8501. Para cerrarlo, cerrar la
+ventana negra con la X.

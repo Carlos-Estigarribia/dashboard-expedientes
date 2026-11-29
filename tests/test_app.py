@@ -1,7 +1,14 @@
 """Pruebas de presentación segura de filas con datos guardados."""
 
 from datetime import date
+from pathlib import Path
 
+import pytest
+
+from dashboard_expedientes.base_datos import (
+    guardar_expediente,
+    listar_expedientes,
+)
 from dashboard_expedientes.app import (
     COLORES_PRIORIDAD,
     ESTADOS_PRIORIDAD,
@@ -9,6 +16,7 @@ from dashboard_expedientes.app import (
     _contar_estados,
     _crear_tabla,
     _filtrar_tabla,
+    _guardar_fila_editada,
 )
 
 _COLUMNAS_VISIBLES = [
@@ -16,12 +24,18 @@ _COLUMNAS_VISIBLES = [
     "numero_expediente",
     "prioridad",
     "archivo",
+    "fecha_escrito",
+    "fecha_providencia",
+    "plazo_dias",
     "vencimiento",
     "días hábiles restantes",
     "motivo",
     "días sin movimiento",
     "fuero",
     "juzgado",
+    "estado_revision",
+    "Confirmar",
+    "Descartar",
 ]
 
 
@@ -49,7 +63,7 @@ def test_fecha_guardada_invalida_se_muestra_para_revision_manual() -> None:
         "Revisar manualmente: fecha o plazo inválido o fuera de rango"
     )
     assert fila["score"] == 1.5
-    assert fila["juzgado"] == "No detectado, revisar"
+    assert fila["juzgado"] == ""
 
 
 def test_plazo_que_desborda_el_calendario_se_muestra_para_revision_manual() -> None:
@@ -77,9 +91,9 @@ def test_tabla_presenta_columnas_en_el_orden_solicitado() -> None:
     """Conserva el orden de lectura pedido, sin exponer la columna score."""
     tabla = _crear_tabla([], date(2026, 11, 10))
 
-    assert [columna for columna in tabla.columns if columna != "score"] == (
-        _COLUMNAS_VISIBLES
-    )
+    assert [
+        columna for columna in tabla.columns if columna not in ("id", "score")
+    ] == _COLUMNAS_VISIBLES
 
 
 def test_tabla_filtro_y_metricas_solo_usan_los_cinco_estados_vigentes() -> None:
@@ -198,3 +212,82 @@ def test_filtro_busca_sin_distinguir_tildes_mayusculas_y_prioridad() -> None:
     assert por_numero["archivo"].tolist() == ["escrito_sintetico.pdf"]
     assert len(por_juzgado) == 2
     assert por_archivo["archivo"].tolist() == ["otro_escrito.pdf"]
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("fecha_escrito", "29-11-2026"),
+        ("plazo_dias", -1),
+    ],
+)
+def test_edicion_invalida_no_se_guarda(
+    tmp_path: Path,
+    campo: str,
+    valor: object,
+) -> None:
+    """Rechaza la fila completa si una fecha o un plazo no es válido."""
+    ruta = tmp_path / "expedientes.db"
+    guardar_expediente(
+        ruta,
+        "escrito_sintetico.pdf",
+        {
+            "caratula": "CARÁTULA SINTÉTICA",
+            "juzgado": "Juzgado de prueba",
+            "fecha_escrito": "2026-11-01",
+            "plazo_dias": 5,
+            "no_detectados": [],
+        },
+    )
+    original = listar_expedientes(ruta)[0]
+    fila = {
+        **original,
+        "juzgado": "Juzgado corregido",
+        "Confirmar": False,
+        "Descartar": False,
+        campo: valor,
+    }
+
+    guardado, errores = _guardar_fila_editada(ruta, fila, original)
+
+    expediente = listar_expedientes(ruta)[0]
+    assert not guardado
+    assert errores
+    assert expediente["estado_revision"] == "pendiente"
+    assert expediente["juzgado"] == "Juzgado de prueba"
+    assert expediente["fecha_escrito"] == "2026-11-01"
+    assert expediente["plazo_dias"] == 5
+
+
+def test_confirmar_cambia_estado_sin_modificar_campos(
+    tmp_path: Path,
+) -> None:
+    """La confirmación de una fila conserva todos sus campos."""
+    ruta = tmp_path / "expedientes.db"
+    guardar_expediente(
+        ruta,
+        "escrito_sintetico.pdf",
+        {
+            "caratula": "CARÁTULA SINTÉTICA",
+            "fecha_escrito": "2026-11-01",
+            "plazo_dias": 5,
+            "no_detectados": [],
+        },
+    )
+    original = listar_expedientes(ruta)[0]
+    fila = {**original, "Confirmar": True, "Descartar": False}
+
+    guardado, errores = _guardar_fila_editada(ruta, fila, original)
+
+    expediente = listar_expedientes(ruta)[0]
+    assert guardado
+    assert errores == []
+    assert expediente["estado_revision"] == "confirmado"
+    for campo in (
+        "caratula",
+        "fecha_escrito",
+        "fecha_providencia",
+        "plazo_dias",
+        "no_detectados",
+    ):
+        assert expediente[campo] == original[campo]
