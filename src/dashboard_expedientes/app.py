@@ -20,7 +20,7 @@ from dashboard_expedientes.priorizacion import (
     calcular_prioridad,
     calcular_urgencia,
 )
-from dashboard_expedientes.reglas import extraer_campos
+from dashboard_expedientes.procesamiento import extraer_campos_pdf
 
 RAIZ_PROYECTO = Path(__file__).resolve().parents[2]
 MENSAJE_NO_DETECTADO = "No detectado, revisar"
@@ -50,7 +50,7 @@ def _procesar_pdf(
         resultado = extraer_texto(str(ruta_pdf))
         if resultado["es_escaneado"]:
             return "escaneado"
-        campos = extraer_campos(str(resultado["texto"]))
+        campos = extraer_campos_pdf(resultado["texto"], ruta_pdf)
     except Exception:
         return "error"
 

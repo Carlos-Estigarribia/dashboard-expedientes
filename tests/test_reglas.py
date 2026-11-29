@@ -344,6 +344,30 @@ def test_fecha_escrito_toma_fecha_completa_del_final() -> None:
     assert extraer_fecha_escrito(texto) == "2026-10-29"
 
 
+def test_fecha_escrito_usa_fecha_ocr_si_no_hay_firma_en_el_texto() -> None:
+    """Usa la firma OCR antes que las fechas encontradas en las líneas."""
+    texto = "Escrito presentado el 2 de marzo de 2026."
+
+    assert extraer_fecha_escrito(texto, "01/10/2026") == "2026-10-01"
+
+
+def test_fecha_escrito_prioriza_firma_textual_sobre_fecha_ocr() -> None:
+    """La firma del texto tiene prioridad sobre cualquier fecha OCR."""
+    texto = "FIRMADO ELECTRONICAMENTE 12/08/2026\n"
+
+    assert extraer_fecha_escrito(texto, "01/10/2026") == "2026-08-12"
+
+
+@pytest.mark.parametrize("fecha_ocr", ["31/02/2026", None])
+def test_fecha_escrito_invalida_o_ausente_en_ocr_recurre_a_lineas(
+    fecha_ocr: str | None,
+) -> None:
+    """Ignora la fecha OCR inválida o ausente y mantiene el recorrido actual."""
+    texto = "Escrito\nBuenos Aires, 14 de marzo de 2024"
+
+    assert extraer_fecha_escrito(texto, fecha_ocr) == "2024-03-14"
+
+
 def test_fecha_escrito_no_inventa_dia_y_toma_la_fecha_final() -> None:
     """Ignora fechas sin día y elige la fecha de firma al final."""
     texto = (

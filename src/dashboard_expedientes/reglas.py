@@ -494,7 +494,7 @@ _PATRON_FIRMA = re.compile(
 )
 
 
-def _fecha_de_firma(texto: str) -> str | None:
+def extraer_fecha_firma_texto(texto: str) -> str | None:
     """Fecha ISO de la leyenda 'FIRMADO ... dd/mm/aaaa', si existe."""
     coincidencias = list(_PATRON_FIRMA.finditer(texto))
     if not coincidencias:
@@ -510,12 +510,32 @@ def _fecha_de_firma(texto: str) -> str | None:
         return None
 
 
-def extraer_fecha_escrito(texto: str) -> str | None:
+def _fecha_ocr_a_iso(fecha_ocr: str | None) -> str | None:
+    """Convierte una fecha OCR dd/mm/aaaa a ISO si representa una fecha válida."""
+    if fecha_ocr is None:
+        return None
+    coincidencia = re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", fecha_ocr.strip())
+    if coincidencia is None:
+        return None
+    dia, mes, anio = (int(parte) for parte in coincidencia.groups())
+    try:
+        return date(anio, mes, dia).isoformat()
+    except ValueError:
+        return None
+
+
+def extraer_fecha_escrito(
+    texto: str,
+    fecha_firma_ocr: str | None = None,
+) -> str | None:
     """Extrae la fecha completa más cercana al final del escrito."""
     texto = _normalizar_texto(texto)
-    fecha_firma = _fecha_de_firma(texto)
+    fecha_firma = extraer_fecha_firma_texto(texto)
     if fecha_firma is not None:
         return fecha_firma
+    fecha_ocr = _fecha_ocr_a_iso(fecha_firma_ocr)
+    if fecha_ocr is not None:
+        return fecha_ocr
     lineas = texto.splitlines()
     fechas_providencia: set[int] = set()
     encabezado = _fecha_providencia_de_encabezado(lineas)
@@ -638,7 +658,10 @@ def extraer_plazo_dias(texto: str) -> int | None:
     return _VALORES_EN_PALABRAS.get(palabras)
 
 
-def extraer_campos(texto: str) -> dict[str, str | int | list[str] | None]:
+def extraer_campos(
+    texto: str,
+    fecha_firma_ocr: str | None = None,
+) -> dict[str, str | int | list[str] | None]:
     """Reúne los campos detectables e indica cuáles no se encontraron."""
     caratula = extraer_caratula(texto)
     actor, demandado = extraer_partes(caratula)
@@ -649,7 +672,7 @@ def extraer_campos(texto: str) -> dict[str, str | int | list[str] | None]:
         "numero_expediente": extraer_numero_expediente(texto),
         "juzgado": extraer_juzgado(texto),
         "fuero": extraer_fuero(texto),
-        "fecha_escrito": extraer_fecha_escrito(texto),
+        "fecha_escrito": extraer_fecha_escrito(texto, fecha_firma_ocr),
         "fecha_providencia": extraer_fecha_providencia(texto),
         "plazo_dias": extraer_plazo_dias(texto),
     }

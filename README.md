@@ -5,8 +5,9 @@ dashboard para acompañar el seguimiento y la priorización de expedientes
 judiciales argentinos. El sistema asistirá al profesional; no reemplaza el
 criterio del abogado.
 
-La aplicación procesa PDF nativos (sin OCR), extrae datos del escrito y muestra
-un estado de seguimiento por expediente:
+La aplicación procesa PDF nativos, extrae datos del escrito y muestra un estado
+de seguimiento por expediente. Si falta la leyenda de firma en el texto, puede
+usar OCR como respaldo para leer su fecha:
 
 - **Vencido:** vencimiento anterior a hoy, según días hábiles.
 - **Urgente:** vencimiento dentro de 0 a 3 días hábiles.
@@ -53,6 +54,12 @@ La base SQLite se crea en `data/expedientes.db`. Los PDF subidos se procesan
 desde archivos temporales que se eliminan al terminar; los campos extraídos,
 pero no el texto del escrito, quedan en la base. También se pueden cargar los
 PDF de ejemplo desde la barra lateral.
+
+El OCR está habilitado por defecto y requiere Tesseract instalado. Para
+deshabilitarlo (por ejemplo, al reproducir una evaluación), establecer
+`USAR_OCR=false` en el entorno antes de iniciar la aplicación o el evaluador.
+Si el OCR no está disponible o falla, el sistema continúa con las fechas
+detectables en el texto y registra una advertencia.
 
 Los PDF reales y la base de datos local viven en `data/`, excluida de Git junto
 con los archivos `*.pdf`, `*.db` y el entorno `.venv/`.
