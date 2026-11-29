@@ -23,7 +23,7 @@ if _SRC.exists():
 
 from dashboard_expedientes.extraccion import extraer_texto  # noqa: E402
 from dashboard_expedientes.priorizacion import calcular_urgencia  # noqa: E402
-from dashboard_expedientes.reglas import extraer_campos  # noqa: E402
+from dashboard_expedientes.procesamiento import extraer_campos_pdf  # noqa: E402
 
 ETIQUETAS = {
     "vencido": "Vencido",
@@ -35,6 +35,31 @@ ETIQUETAS = {
 COLUMNAS = ["ID", "Carátula", "Fecha del escrito", "Plazo", "Juzgado", "Fuero",
             "Actor", "Demandado", "Estado de prioridad", "Observaciones"]
 FORMATOS_FECHA = ("%d-%m-%Y", "%Y-%m-%d", "%d/%m/%Y")
+FILA_ENCABEZADOS = 4
+FILA_DATOS_INICIAL = 5
+ENCABEZADOS_SISTEMA = (
+    "N°",
+    "Archivo",
+    "Fecha del escrito",
+    "Plazo (días)",
+    "Juzgado",
+    "Actor",
+    "Demandado",
+    "Fuero",
+    "Estado automático",
+    "Estado con campos corregidos",
+    "Observaciones",
+)
+MAPEO_CSV_SISTEMA = {
+    "Fecha del escrito": "Fecha del escrito",
+    "Plazo": "Plazo (días)",
+    "Juzgado": "Juzgado",
+    "Actor": "Actor",
+    "Demandado": "Demandado",
+    "Fuero": "Fuero",
+    "Estado de prioridad": "Estado automático",
+    "Observaciones": "Observaciones",
+}
 
 
 def _a_fecha(valor):
@@ -63,7 +88,7 @@ def procesar(ruta: Path, hoy: date) -> dict:
     if resultado.get("es_escaneado"):
         fila["Observaciones"] = "Escaneado: no procesado"
         return fila
-    campos = extraer_campos(str(resultado["texto"]))
+    campos = extraer_campos_pdf(resultado["texto"], ruta)
     try:
         estado = calcular_urgencia(campos, hoy)
     except (TypeError, ValueError, OverflowError):
@@ -96,26 +121,99 @@ def escribir_csv(filas: list[dict], destino: Path) -> None:
 
 
 def completar_planilla(filas: list[dict], planilla: Path) -> Path | None:
+    """Guarda los resultados en una copia, localizando filas y columnas por ID y encabezado."""
     try:
         from openpyxl import load_workbook
     except ImportError:
         print("openpyxl no está instalado: se genera solo el CSV (pip install openpyxl).")
         return None
     wb = load_workbook(planilla)
-    carga, sistema = wb["Carga_Abogada"], wb["Resultado_Sistema"]
-    filas_por_id = {carga.cell(r, 1).value: r for r in range(2, carga.max_row + 1)}
-    # columnas de Resultado_Sistema: C..K
-    orden = ["Carátula", "Fecha del escrito", "Plazo", "Juzgado", "Fuero",
-             "Actor", "Demandado", "Estado de prioridad", "Observaciones"]
-    for fila in filas:
-        r = filas_por_id.get(fila["ID"])
-        if r is None:
-            print(f"ID {fila['ID']} no existe en la planilla: se omite.")
+
+    hojas_requeridas = ("Abogada", "Sistema")
+    hojas_faltantes = [nombre for nombre in hojas_requeridas if nombre not in wb.sheetnames]
+    if hojas_faltantes:
+        raise ValueError(
+            f"Faltan hojas requeridas: {hojas_faltantes}. "
+            f"Hojas encontradas: {wb.sheetnames}."
+        )
+
+    abogada, sistema = wb["Abogada"], wb["Sistema"]
+    encabezados_abogada = {
+        str(celda.value).strip(): celda.column
+        for celda in abogada[FILA_ENCABEZADOS]
+        if celda.value is not None
+    }
+    encabezados_sistema = {
+        str(celda.value).strip(): celda.column
+        for celda in sistema[FILA_ENCABEZADOS]
+        if celda.value is not None
+    }
+    encabezados_sistema_encontrados = [
+        str(celda.value).strip()
+        for celda in sistema[FILA_ENCABEZADOS]
+        if celda.value is not None
+    ]
+
+    if "Archivo" not in encabezados_abogada:
+        encontrados = [
+            str(celda.value).strip()
+            for celda in abogada[FILA_ENCABEZADOS]
+            if celda.value is not None
+        ]
+        raise ValueError(
+            "Falta el encabezado requerido 'Archivo' en 'Abogada' "
+            f"(fila {FILA_ENCABEZADOS}). Encabezados encontrados: {encontrados}."
+        )
+
+    encabezados_sistema_faltantes = [
+        encabezado
+        for encabezado in ENCABEZADOS_SISTEMA
+        if encabezado not in encabezados_sistema
+    ]
+    if encabezados_sistema_faltantes:
+        raise ValueError(
+            f"Faltan encabezados requeridos en 'Sistema' (fila {FILA_ENCABEZADOS}): "
+            f"{encabezados_sistema_faltantes}. "
+            f"Esperados: {list(ENCABEZADOS_SISTEMA)}. "
+            f"Encontrados: {encabezados_sistema_encontrados}."
+        )
+
+    filas_abogada: dict[str, int] = {}
+    columna_archivo_abogada = encabezados_abogada["Archivo"]
+    for numero_fila in range(FILA_DATOS_INICIAL, abogada.max_row + 1):
+        archivo = abogada.cell(numero_fila, columna_archivo_abogada).value
+        if archivo is None or not str(archivo).strip():
             continue
-        for j, clave in enumerate(orden, start=3):
-            celda = sistema.cell(r, j, fila[clave])
-            if clave == "Fecha del escrito" and isinstance(fila[clave], date):
+        identificador = str(archivo).strip().upper()
+        if identificador in filas_abogada:
+            raise ValueError(
+                f"ID duplicado '{identificador}' en 'Abogada', "
+                "columna 'Archivo'."
+            )
+        filas_abogada[identificador] = numero_fila
+
+    for fila in filas:
+        identificador = str(fila["ID"]).strip().upper()
+        if identificador not in filas_abogada:
+            raise ValueError(
+                f"El ID '{identificador}' del CSV no existe en 'Abogada', "
+                "columna 'Archivo'."
+            )
+
+        numero_fila = filas_abogada[identificador]
+        for columna_csv, encabezado_sistema in MAPEO_CSV_SISTEMA.items():
+            valor = fila[columna_csv]
+            celda = sistema.cell(
+                numero_fila,
+                encabezados_sistema[encabezado_sistema],
+                valor,
+            )
+            if columna_csv == "Fecha del escrito":
+                fecha = _a_fecha(valor)
+                if isinstance(fecha, date):
+                    celda.value = fecha
                 celda.number_format = "DD-MM-YYYY"
+
     salida = planilla.with_name(planilla.stem + "_con_resultados.xlsx")
     wb.save(salida)
     return salida
