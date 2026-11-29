@@ -487,22 +487,52 @@ def _fecha_providencia_de_encabezado(
     return None
 
 
+_PATRON_FIRMA = re.compile(
+    r"FIRMADO\s+(?:DIGITALMENTE|ELECTR[OÓ]NICAMENTE)\s+"
+    r"(?P<dia>\d{2})/(?P<mes>\d{2})/(?P<anio>\d{4})",
+    flags=re.IGNORECASE,
+)
+
+
+def _fecha_de_firma(texto: str) -> str | None:
+    """Fecha ISO de la leyenda 'FIRMADO ... dd/mm/aaaa', si existe."""
+    coincidencias = list(_PATRON_FIRMA.finditer(texto))
+    if not coincidencias:
+        return None
+    coincidencia = coincidencias[-1]
+    try:
+        return date(
+            int(coincidencia.group("anio")),
+            int(coincidencia.group("mes")),
+            int(coincidencia.group("dia")),
+        ).isoformat()
+    except ValueError:
+        return None
+
+
 def extraer_fecha_escrito(texto: str) -> str | None:
     """Extrae la fecha completa más cercana al final del escrito."""
-    lineas = _normalizar_texto(texto).splitlines()
+    texto = _normalizar_texto(texto)
+    fecha_firma = _fecha_de_firma(texto)
+    if fecha_firma is not None:
+        return fecha_firma
+    lineas = texto.splitlines()
     fechas_providencia: set[int] = set()
     encabezado = _fecha_providencia_de_encabezado(lineas)
     if encabezado is not None:
         fechas_providencia.add(encabezado[0])
-    for indice, linea in enumerate(lineas[:-1]):
-        if linea.rstrip(":").casefold() == "providencia":
-            fechas_providencia.add(indice + 1)
+    for indice, linea in enumerate(lineas):
+        if linea.rstrip(":.").casefold() == "providencia":
+            siguiente = next(
+                (j for j in range(indice + 1, len(lineas)) if lineas[j]), None
+            )
+            if siguiente is not None:
+                fechas_providencia.add(siguiente)
 
     for indice in range(len(lineas) - 1, -1, -1):
         if indice in fechas_providencia:
             continue
-        linea = lineas[indice]
-        fecha = _fecha_de_linea(linea)
+        fecha = _fecha_de_linea(lineas[indice])
         if fecha is not None:
             return fecha
     return None

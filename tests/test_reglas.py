@@ -822,4 +822,39 @@ def test_numero_expediente_rotulado_numero_no_toma_cuij():
     assert numero is not None
     assert "999100/2026" in numero
     assert "J-01" not in numero
- 
+
+
+def test_fecha_escrito_desde_firma_electronica():
+    texto = (
+        "Proveer de conformidad,\n"
+        "Será Justicia.-\n"
+        "Tribunal: JUZGADO RC N° 26 - CAYT - SECRETARIA UNICA\n"
+        "FIRMADO ELECTRONICAMENTE 12/08/2026 15:27:59\n"
+        "APELLIDO NOMBRE - CUIL XXXX\n"
+    )
+    assert extraer_fecha_escrito(texto) == "2026-08-12"
+    
+    
+def test_fecha_escrito_prefiere_firma_sobre_fecha_de_audiencia():
+    texto = (
+        "comparecerá a la audiencia fijada para el día 15 de\n"
+        "abril de 2027, a las 10:00 horas.\n"
+        "Será Justicia.-\n"
+        "FIRMADO ELECTRONICAMENTE 12/08/2026 15:27:59\n"
+    )
+    assert extraer_fecha_escrito(texto) == "2026-08-12"
+    
+    
+def test_providencia_con_linea_en_blanco_excluye_su_fecha():
+    texto = (
+        "Señor Juez:\n"
+        "Que vengo a solicitar se tenga presente lo expuesto.\n"
+        "Buenos Aires, 15 de marzo de 2024.\n"
+        "\n"
+        "Providencia\n"
+        "\n"
+        "Buenos Aires, 20 de marzo de 2024.- JMP\n"
+    )
+    assert extraer_fecha_escrito(texto) == "2024-03-15"
+    
+
