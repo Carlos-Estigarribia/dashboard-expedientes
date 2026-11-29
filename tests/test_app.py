@@ -67,6 +67,37 @@ def test_fecha_guardada_invalida_se_muestra_para_revision_manual() -> None:
     assert fila["juzgado"] == ""
 
 
+@pytest.mark.parametrize(
+    ("autor_escrito", "plazo_dias", "esperado"),
+    [
+        ("propio", 5, "No aplica (escrito propio)"),
+        ("contraparte", 5, "No aplica (contraparte)"),
+        ("propio", None, "No detectado, revisar"),
+    ],
+)
+def test_columnas_de_vencimiento_distinguen_no_aplicable_de_datos_faltantes(
+    autor_escrito: str,
+    plazo_dias: int | None,
+    esperado: str,
+) -> None:
+    """Muestra el plazo como no aplicable o faltante según los datos guardados."""
+    tabla = _crear_tabla(
+        [
+            {
+                "archivo": "escrito_sintetico.pdf",
+                "fecha_escrito": "2026-11-01",
+                "plazo_dias": plazo_dias,
+                "autor_escrito": autor_escrito,
+            }
+        ],
+        date(2026, 11, 10),
+    )
+
+    fila = tabla.iloc[0]
+    assert fila["vencimiento"] == esperado
+    assert fila["días hábiles restantes"] == esperado
+
+
 def test_plazo_que_desborda_el_calendario_se_muestra_para_revision_manual() -> None:
     """Un cálculo fuera del rango de fechas no interrumpe la tabla."""
     tabla = _crear_tabla(

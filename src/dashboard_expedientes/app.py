@@ -155,6 +155,12 @@ def _crear_tabla(
         estado = calcular_urgencia(campos, hoy)
         calculos = _calcular_prioridad_segura(campos, hoy)
         vencimiento = calculos["vencimiento"]
+        mensaje_plazo_no_aplica = None
+        if expediente.get("plazo_dias") is not None:
+            mensaje_plazo_no_aplica = {
+                "propio": "No aplica (escrito propio)",
+                "contraparte": "No aplica (contraparte)",
+            }.get(str(campos["autor_escrito"]))
         filas.append(
             {
                 "id": expediente.get("id"),
@@ -173,12 +179,18 @@ def _crear_tabla(
                 ),
                 "fuero": _valor_visible(expediente.get("fuero")),
                 "vencimiento": (
-                    vencimiento.strftime("%d-%m-%Y")
-                    if isinstance(vencimiento, date)
-                    else MENSAJE_NO_DETECTADO
+                    mensaje_plazo_no_aplica
+                    if mensaje_plazo_no_aplica is not None
+                    else (
+                        vencimiento.strftime("%d-%m-%Y")
+                        if isinstance(vencimiento, date)
+                        else MENSAJE_NO_DETECTADO
+                    )
                 ),
                 "días hábiles restantes": _valor_visible(
-                    calculos["dias_habiles_restantes"]
+                    mensaje_plazo_no_aplica
+                    if mensaje_plazo_no_aplica is not None
+                    else calculos["dias_habiles_restantes"]
                 ),
                 "días sin movimiento": _valor_visible(
                     calculos["dias_sin_movimiento"]
