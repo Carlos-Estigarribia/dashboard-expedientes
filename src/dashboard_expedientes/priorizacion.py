@@ -5,7 +5,15 @@ from datetime import date, datetime
 from dashboard_expedientes.plazos import dias_habiles_entre, sumar_dias_habiles
 
 DIAS_URGENTE = 3
-DIAS_INACTIVIDAD = 7
+UMBRAL_INACTIVIDAD_DIAS = {
+    "sin_definir": 7,
+    "juez": 7,
+    "propio": 21,
+}
+_DESCRIPCION_AUTOR = {
+    "juez": "del juez",
+    "propio": "propio",
+}
 
 
 def _convertir_fecha(valor: object) -> date | None:
@@ -45,6 +53,9 @@ def calcular_prioridad(
         if fecha is not None
     ]
     fecha_reciente = max(fechas_presentes, default=None)
+    autor_escrito = campos.get("autor_escrito", "sin_definir")
+    if autor_escrito not in (*UMBRAL_INACTIVIDAD_DIAS, "contraparte"):
+        raise ValueError("El autor del escrito no es válido.")
 
     if fecha_reciente is None:
         return {
@@ -57,19 +68,41 @@ def calcular_prioridad(
 
     dias_sin_movimiento = max(0, (hoy - fecha_reciente).days)
     plazo_dias = campos.get("plazo_dias")
-
-    if plazo_dias is None:
+    if autor_escrito == "contraparte":
         return {
             "vencimiento": None,
             "dias_habiles_restantes": None,
             "dias_sin_movimiento": dias_sin_movimiento,
             "motivo": (
+                "Escrito de la contraparte: sin urgencia por plazo "
+                "ni inactividad"
+            ),
+            "score": 1.0,
+        }
+    if autor_escrito == "propio":
+        plazo_dias = None
+
+    if plazo_dias is None:
+        umbral = UMBRAL_INACTIVIDAD_DIAS[str(autor_escrito)]
+        if autor_escrito == "sin_definir":
+            motivo = (
                 f"Sin movimiento hace {dias_sin_movimiento} "
                 f"{'día' if dias_sin_movimiento == 1 else 'días'}"
-            ),
+            )
+        else:
+            descripcion_autor = _DESCRIPCION_AUTOR[str(autor_escrito)]
+            motivo = (
+                f"Escrito {descripcion_autor}: sin movimiento hace "
+                f"{dias_sin_movimiento} días (umbral {umbral})"
+            )
+        return {
+            "vencimiento": None,
+            "dias_habiles_restantes": None,
+            "dias_sin_movimiento": dias_sin_movimiento,
+            "motivo": motivo,
             "score": (
                 2.0 + dias_sin_movimiento / (dias_sin_movimiento + 1)
-                if dias_sin_movimiento >= DIAS_INACTIVIDAD
+                if dias_sin_movimiento >= umbral
                 else 1.0
             ),
         }
@@ -130,6 +163,10 @@ def calcular_urgencia(campos: dict[str, object], hoy: date) -> str:
     except (TypeError, ValueError, OverflowError):
         return "revision_manual"
 
+    autor_escrito = campos.get("autor_escrito", "sin_definir")
+    if autor_escrito not in (*UMBRAL_INACTIVIDAD_DIAS, "contraparte"):
+        return "revision_manual"
+
     fechas_presentes = [
         fecha
         for fecha in (fecha_escrito, fecha_providencia)
@@ -139,10 +176,15 @@ def calcular_urgencia(campos: dict[str, object], hoy: date) -> str:
     if fecha_reciente is None:
         return "revision_manual"
 
+    if autor_escrito == "contraparte":
+        return "sin_urgencia"
+
     plazo = campos.get("plazo_dias")
+    if autor_escrito == "propio":
+        plazo = None
     if plazo is None:
         dias_sin_movimiento = max(0, (hoy - fecha_reciente).days)
-        if dias_sin_movimiento >= DIAS_INACTIVIDAD:
+        if dias_sin_movimiento >= UMBRAL_INACTIVIDAD_DIAS[str(autor_escrito)]:
             return "inactividad"
         return "sin_urgencia"
 

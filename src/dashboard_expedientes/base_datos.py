@@ -9,6 +9,7 @@ from pathlib import Path
 
 RUTA_BASE_DATOS = Path(__file__).resolve().parents[2] / "data" / "expedientes.db"
 ESTADOS_REVISION = {"pendiente", "confirmado", "corregido", "descartado"}
+AUTORES_ESCRITO = {"sin_definir", "juez", "propio", "contraparte"}
 CAMPOS_EDITABLES = {
     "caratula",
     "numero_expediente",
@@ -16,6 +17,7 @@ CAMPOS_EDITABLES = {
     "fecha_escrito",
     "fecha_providencia",
     "plazo_dias",
+    "autor_escrito",
 }
 
 
@@ -45,7 +47,8 @@ def inicializar(ruta: str | Path = RUTA_BASE_DATOS) -> None:
                     plazo_dias INTEGER,
                     no_detectados TEXT NOT NULL,
                     fecha_carga TEXT NOT NULL,
-                    estado_revision TEXT NOT NULL DEFAULT 'pendiente'
+                    estado_revision TEXT NOT NULL DEFAULT 'pendiente',
+                    autor_escrito TEXT NOT NULL DEFAULT 'sin_definir'
                 )
                 """
             )
@@ -70,6 +73,20 @@ def inicializar(ruta: str | Path = RUTA_BASE_DATOS) -> None:
                     ADD COLUMN estado_revision TEXT NOT NULL DEFAULT 'pendiente'
                     """
                 )
+            if "autor_escrito" not in columnas:
+                conexion.execute(
+                    """
+                    ALTER TABLE expedientes
+                    ADD COLUMN autor_escrito TEXT NOT NULL DEFAULT 'sin_definir'
+                    """
+                )
+
+
+def _validar_autor_escrito(valor: object) -> str:
+    """Rechaza autores que no pertenecen a las opciones permitidas."""
+    if not isinstance(valor, str) or valor not in AUTORES_ESCRITO:
+        raise ValueError(f"Autor del escrito no válido: {valor}")
+    return valor
 
 
 def guardar_expediente(
@@ -81,6 +98,10 @@ def guardar_expediente(
     inicializar(ruta)
     ruta_base = _preparar_ruta(ruta)
     no_detectados = campos.get("no_detectados", [])
+    autor_escrito = _validar_autor_escrito(
+        campos.get("autor_escrito", "sin_definir")
+    )
+    actualizar_autor = "autor_escrito" in campos
     fecha_carga = datetime.now().astimezone().isoformat(timespec="seconds")
 
     with closing(sqlite3.connect(ruta_base)) as conexion:
@@ -89,9 +110,10 @@ def guardar_expediente(
                 """
                 INSERT INTO expedientes (
                     archivo, caratula, numero_expediente, juzgado, fuero, fecha_escrito,
-                    fecha_providencia, plazo_dias, no_detectados, fecha_carga
+                    fecha_providencia, plazo_dias, no_detectados, fecha_carga,
+                    autor_escrito
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(archivo) DO UPDATE SET
                     caratula = excluded.caratula,
                     numero_expediente = excluded.numero_expediente,
@@ -101,7 +123,11 @@ def guardar_expediente(
                     fecha_providencia = excluded.fecha_providencia,
                     plazo_dias = excluded.plazo_dias,
                     no_detectados = excluded.no_detectados,
-                    fecha_carga = excluded.fecha_carga
+                    fecha_carga = excluded.fecha_carga,
+                    autor_escrito = CASE
+                        WHEN ? THEN excluded.autor_escrito
+                        ELSE expedientes.autor_escrito
+                    END
                 """,
                 (
                     archivo,
@@ -114,6 +140,8 @@ def guardar_expediente(
                     campos.get("plazo_dias"),
                     json.dumps(no_detectados, ensure_ascii=False),
                     fecha_carga,
+                    autor_escrito,
+                    actualizar_autor,
                 ),
             )
 
@@ -133,6 +161,10 @@ def actualizar_expediente(
         for nombre, valor in campos.items()
         if nombre in CAMPOS_EDITABLES
     }
+    if "autor_escrito" in cambios:
+        cambios["autor_escrito"] = _validar_autor_escrito(
+            cambios["autor_escrito"]
+        )
     cambios = {
         nombre: (
             None

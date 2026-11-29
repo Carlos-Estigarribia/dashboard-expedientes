@@ -12,6 +12,7 @@ import streamlit as st
 from streamlit.runtime.uploaded_file_manager import UploadedFile
 
 from dashboard_expedientes.base_datos import (
+    AUTORES_ESCRITO,
     RUTA_BASE_DATOS,
     actualizar_expediente,
     cambiar_estado,
@@ -42,6 +43,12 @@ ESTADOS_PRIORIDAD = (
     "sin_urgencia",
     "revision_manual",
 )
+ETIQUETAS_AUTOR = {
+    "sin_definir": "Sin definir",
+    "juez": "Juez",
+    "propio": "Propio",
+    "contraparte": "Contraparte",
+}
 CAMPOS_EDITABLES = (
     "caratula",
     "numero_expediente",
@@ -49,6 +56,7 @@ CAMPOS_EDITABLES = (
     "fecha_escrito",
     "fecha_providencia",
     "plazo_dias",
+    "autor_escrito",
 )
 
 
@@ -56,6 +64,7 @@ def _procesar_pdf(
     ruta_pdf: Path,
     nombre_archivo: str,
     ruta_base: Path,
+    autor_escrito: str = "sin_definir",
 ) -> str:
     """Extrae y guarda un PDF nativo, devolviendo un estado sin datos sensibles."""
     try:
@@ -63,6 +72,7 @@ def _procesar_pdf(
         if resultado["es_escaneado"]:
             return "escaneado"
         campos = extraer_campos_pdf(resultado["texto"], ruta_pdf)
+        campos["autor_escrito"] = autor_escrito
     except Exception:
         return "error"
 
@@ -70,7 +80,11 @@ def _procesar_pdf(
     return "guardado"
 
 
-def _procesar_subida(archivo_subido: UploadedFile, ruta_base: Path) -> str:
+def _procesar_subida(
+    archivo_subido: UploadedFile,
+    ruta_base: Path,
+    autor_escrito: str,
+) -> str:
     """Procesa una subida desde un temporal y lo borra al finalizar."""
     ruta_temporal: Path | None = None
     estado = "error"
@@ -78,7 +92,12 @@ def _procesar_subida(archivo_subido: UploadedFile, ruta_base: Path) -> str:
         with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as temporal:
             ruta_temporal = Path(temporal.name)
             temporal.write(archivo_subido.getvalue())
-        estado = _procesar_pdf(ruta_temporal, archivo_subido.name, ruta_base)
+        estado = _procesar_pdf(
+            ruta_temporal,
+            archivo_subido.name,
+            ruta_base,
+            autor_escrito,
+        )
     except OSError:
         estado = "error"
     finally:
@@ -127,8 +146,12 @@ def _crear_tabla(
                 "fecha_escrito",
                 "fecha_providencia",
                 "plazo_dias",
+                "autor_escrito",
             )
         }
+        campos["autor_escrito"] = (
+            expediente.get("autor_escrito") or "sin_definir"
+        )
         estado = calcular_urgencia(campos, hoy)
         calculos = _calcular_prioridad_segura(campos, hoy)
         vencimiento = calculos["vencimiento"]
@@ -144,6 +167,10 @@ def _crear_tabla(
                     expediente.get("fecha_providencia") or ""
                 ),
                 "plazo_dias": expediente.get("plazo_dias"),
+                "autor_escrito": expediente.get(
+                    "autor_escrito",
+                    "sin_definir",
+                ),
                 "fuero": _valor_visible(expediente.get("fuero")),
                 "vencimiento": (
                     vencimiento.strftime("%d-%m-%Y")
@@ -177,6 +204,7 @@ def _crear_tabla(
         "fecha_escrito",
         "fecha_providencia",
         "plazo_dias",
+        "autor_escrito",
         "vencimiento",
         "días hábiles restantes",
         "motivo",
@@ -256,6 +284,11 @@ def _normalizar_valor_editor(valor: object) -> object:
     return valor
 
 
+def _etiqueta_autor(autor: str) -> str:
+    """Devuelve la etiqueta visible para el valor guardado del autor."""
+    return ETIQUETAS_AUTOR[autor]
+
+
 def _validar_cambios_editables(
     fila: Mapping[str, object],
     original: Mapping[str, object],
@@ -302,6 +335,10 @@ def _validar_cambios_editables(
                 )
                 continue
             valor = int(valor)
+        elif nombre == "autor_escrito":
+            if not isinstance(valor, str) or valor not in AUTORES_ESCRITO:
+                errores.append("autor_escrito debe ser un autor permitido")
+                continue
         elif nombre not in campos_fecha and nombre != "plazo_dias":
             if valor is not None and not isinstance(valor, str):
                 errores.append(f"{nombre} debe ser texto")
@@ -363,6 +400,15 @@ def main() -> None:
 
     st.sidebar.header("Carga y fecha de referencia")
     hoy = st.sidebar.date_input("Fecha de hoy", value=date.today())
+    autor_seleccionado = st.sidebar.selectbox(
+        "Autor del escrito",
+        tuple(ETIQUETAS_AUTOR.values()),
+    )
+    autor_escrito = next(
+        autor
+        for autor, etiqueta in ETIQUETAS_AUTOR.items()
+        if etiqueta == autor_seleccionado
+    )
     archivos_subidos = st.sidebar.file_uploader(
         "Cargar escritos PDF",
         type=["pdf"],
@@ -372,7 +418,11 @@ def main() -> None:
     if archivos_subidos:
         for archivo_subido in archivos_subidos:
             estados_carga.append(
-                _procesar_subida(archivo_subido, RUTA_BASE_DATOS)
+                _procesar_subida(
+                    archivo_subido,
+                    RUTA_BASE_DATOS,
+                    autor_escrito,
+                )
             )
 
     if st.sidebar.button("Cargar escritos de ejemplo"):
@@ -440,6 +490,7 @@ def main() -> None:
                 "fecha_escrito",
                 "fecha_providencia",
                 "plazo_dias",
+                "autor_escrito",
                 "vencimiento",
                 "días hábiles restantes",
                 "motivo",
@@ -473,6 +524,12 @@ def main() -> None:
                     min_value=0,
                     step=1,
                     format="%d",
+                ),
+                "autor_escrito": st.column_config.SelectboxColumn(
+                    "Autor del escrito",
+                    options=tuple(ETIQUETAS_AUTOR),
+                    format_func=_etiqueta_autor,
+                    required=True,
                 ),
                 "estado_revision": st.column_config.TextColumn("Estado"),
                 "Confirmar": st.column_config.CheckboxColumn("Confirmar"),

@@ -293,9 +293,100 @@ def test_calcular_urgencia_limites_inactividad(
     esperado: str,
 ) -> None:
     """Clasifica seis y siete días corridos sin plazo."""
-    campos = {"plazo_dias": None, "fecha_escrito": fecha}
+    campos = {
+        "plazo_dias": None,
+        "fecha_escrito": fecha,
+        "autor_escrito": "sin_definir",
+    }
 
     assert calcular_urgencia(campos, date(2026, 12, 21)) == esperado
+
+
+@pytest.mark.parametrize(
+    ("dias", "estado"),
+    [(10, "sin_urgencia"), (25, "inactividad")],
+)
+def test_escrito_propio_usa_umbral_de_veintiun_dias(
+    dias: int,
+    estado: str,
+) -> None:
+    """Ignora el plazo propio y prioriza solo al superar 21 días inactivo."""
+    hoy = date(2026, 12, 28)
+    fecha = date.fromordinal(hoy.toordinal() - dias).isoformat()
+    campos = {
+        "fecha_escrito": fecha,
+        "plazo_dias": None,
+        "autor_escrito": "propio",
+    }
+
+    assert calcular_urgencia(campos, hoy) == estado
+
+
+def test_escrito_propio_no_se_clasifica_vencido_por_su_plazo() -> None:
+    """Ignora un plazo vencido cuando el autor del escrito es propio."""
+    campos = {
+        "fecha_escrito": "2026-12-01",
+        "plazo_dias": 1,
+        "autor_escrito": "propio",
+    }
+
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == "inactividad"
+
+
+def test_escrito_propio_menciona_autor_y_umbral_en_el_motivo() -> None:
+    """El motivo explica el umbral distinto aplicado al escrito propio."""
+    calculos = calcular_prioridad(
+        {
+            "fecha_escrito": "2026-12-03",
+            "autor_escrito": "propio",
+            "plazo_dias": None,
+        },
+        date(2026, 12, 28),
+    )
+
+    assert calculos["motivo"] == (
+        "Escrito propio: sin movimiento hace 25 días (umbral 21)"
+    )
+
+
+def test_escrito_de_contraparte_no_genera_inactividad() -> None:
+    """La antigüedad de un escrito de contraparte no genera urgencia."""
+    campos = {
+        "fecha_escrito": "2026-10-29",
+        "plazo_dias": None,
+        "autor_escrito": "contraparte",
+    }
+
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == "sin_urgencia"
+
+
+def test_escrito_del_juez_con_plazo_vencido_es_vencido() -> None:
+    """El plazo de un escrito del juez mantiene el cálculo de vencimiento."""
+    campos = {
+        "fecha_escrito": "2026-12-21",
+        "plazo_dias": 3,
+        "autor_escrito": "juez",
+    }
+
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == "vencido"
+
+
+@pytest.mark.parametrize(
+    "autor",
+    ["sin_definir", "juez", "propio", "contraparte"],
+)
+def test_sin_fechas_cualquier_autor_requiere_revision_manual(
+    autor: str,
+) -> None:
+    """Mantiene la revisión manual si el expediente no tiene fechas usables."""
+    campos = {
+        "fecha_escrito": None,
+        "fecha_providencia": None,
+        "plazo_dias": None,
+        "autor_escrito": autor,
+    }
+
+    assert calcular_urgencia(campos, date(2026, 12, 28)) == "revision_manual"
 
 
 def test_plazo_vigente_con_siete_dias_sin_movimiento_no_es_inactividad() -> None:

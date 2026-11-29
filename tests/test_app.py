@@ -27,6 +27,7 @@ _COLUMNAS_VISIBLES = [
     "fecha_escrito",
     "fecha_providencia",
     "plazo_dias",
+    "autor_escrito",
     "vencimiento",
     "días hábiles restantes",
     "motivo",
@@ -219,6 +220,7 @@ def test_filtro_busca_sin_distinguir_tildes_mayusculas_y_prioridad() -> None:
     [
         ("fecha_escrito", "29-11-2026"),
         ("plazo_dias", -1),
+        ("autor_escrito", "no_permitido"),
     ],
 )
 def test_edicion_invalida_no_se_guarda(
@@ -257,6 +259,7 @@ def test_edicion_invalida_no_se_guarda(
     assert expediente["juzgado"] == "Juzgado de prueba"
     assert expediente["fecha_escrito"] == "2026-11-01"
     assert expediente["plazo_dias"] == 5
+    assert expediente["autor_escrito"] == "sin_definir"
 
 
 def test_confirmar_cambia_estado_sin_modificar_campos(
@@ -291,3 +294,33 @@ def test_confirmar_cambia_estado_sin_modificar_campos(
         "no_detectados",
     ):
         assert expediente[campo] == original[campo]
+
+
+def test_cambiar_solo_el_autor_marca_la_fila_como_corregida(
+    tmp_path: Path,
+) -> None:
+    """Un cambio de autor se guarda como una corrección del expediente."""
+    ruta = tmp_path / "expedientes.db"
+    guardar_expediente(
+        ruta,
+        "escrito_sintetico.pdf",
+        {
+            "autor_escrito": "sin_definir",
+            "no_detectados": [],
+        },
+    )
+    original = listar_expedientes(ruta)[0]
+    fila = {
+        **original,
+        "autor_escrito": "propio",
+        "Confirmar": False,
+        "Descartar": False,
+    }
+
+    guardado, errores = _guardar_fila_editada(ruta, fila, original)
+
+    expediente = listar_expedientes(ruta)[0]
+    assert guardado
+    assert errores == []
+    assert expediente["autor_escrito"] == "propio"
+    assert expediente["estado_revision"] == "corregido"

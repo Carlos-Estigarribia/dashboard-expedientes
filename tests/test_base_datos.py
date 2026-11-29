@@ -3,6 +3,8 @@
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from dashboard_expedientes.base_datos import (
     actualizar_expediente,
     cambiar_estado,
@@ -36,6 +38,7 @@ def test_guardar_y_actualizar_archivo_sin_duplicarlo(tmp_path: Path) -> None:
         "fecha_providencia": None,
         "plazo_dias": 5,
         "no_detectados": ["fecha_providencia"],
+        "autor_escrito": "propio",
     }
     campos_actualizados = {
         "caratula": "CARÁTULA ACTUALIZADA c/ PARTE FICTICIA",
@@ -62,6 +65,7 @@ def test_guardar_y_actualizar_archivo_sin_duplicarlo(tmp_path: Path) -> None:
     assert expedientes[0]["fecha_escrito"] == "2026-11-02"
     assert expedientes[0]["fecha_providencia"] == "2026-11-03"
     assert expedientes[0]["plazo_dias"] == 10
+    assert expedientes[0]["autor_escrito"] == "propio"
     assert expedientes[0]["no_detectados"] == []
     assert "texto" not in expedientes[0]
 
@@ -115,6 +119,7 @@ def test_inicializar_migra_una_base_existente_sin_perder_datos(
     assert expedientes[0]["caratula"] is None
     assert expedientes[0]["numero_expediente"] is None
     assert expedientes[0]["estado_revision"] == "pendiente"
+    assert expedientes[0]["autor_escrito"] == "sin_definir"
 
 
 def test_actualizar_fecha_cambia_estado_y_quita_campo_no_detectado(
@@ -144,6 +149,42 @@ def test_actualizar_fecha_cambia_estado_y_quita_campo_no_detectado(
     assert expediente["estado_revision"] == "corregido"
     assert expediente["no_detectados"] == ["juzgado"]
     assert expediente["fuero"] is None
+
+
+def test_guardar_y_actualizar_autor_escrito(tmp_path: Path) -> None:
+    """Persiste el autor permitido y lo conserva en lecturas posteriores."""
+    ruta = tmp_path / "expedientes.db"
+    guardar_expediente(
+        ruta,
+        "escrito_sintetico.pdf",
+        {"autor_escrito": "juez", "no_detectados": []},
+    )
+    expediente = listar_expedientes(ruta)[0]
+
+    actualizar_expediente(
+        ruta,
+        int(expediente["id"]),
+        {"autor_escrito": "contraparte"},
+        "corregido",
+    )
+
+    actualizado = listar_expedientes(ruta)[0]
+    assert actualizado["autor_escrito"] == "contraparte"
+    assert actualizado["estado_revision"] == "corregido"
+
+
+@pytest.mark.parametrize("autor", ["desconocido", "", None])
+def test_rechaza_autor_escrito_no_permitido(
+    tmp_path: Path,
+    autor: object,
+) -> None:
+    """Impide guardar valores que no correspondan a una opción válida."""
+    with pytest.raises(ValueError, match="Autor del escrito no válido"):
+        guardar_expediente(
+            tmp_path / "expedientes.db",
+            "escrito_sintetico.pdf",
+            {"autor_escrito": autor},
+        )
 
 
 def test_descartar_oculta_y_puede_incluirse_en_el_listado(

@@ -11,8 +11,9 @@ usar OCR como respaldo para leer su fecha:
 
 - **Vencido:** vencimiento anterior a hoy, según días hábiles.
 - **Urgente:** vencimiento dentro de 0 a 3 días hábiles.
-- **Inactividad:** sin plazo y con 7 o más días corridos desde la fecha más
-  reciente entre el escrito y la providencia.
+- **Inactividad:** se mide desde la fecha más reciente entre el escrito y la
+  providencia. El umbral es de 7 días para autor sin definir o juez, de 21 días
+  para escritos propios, y no se aplica a escritos de la contraparte.
 - **Sin urgencia:** no se cumple ninguna condición de vencimiento o inactividad.
 - **Revisión manual:** faltan fechas usables o hay datos inválidos.
 
@@ -55,7 +56,8 @@ desde archivos temporales que se eliminan al terminar; los campos extraídos,
 pero no el texto del escrito, quedan en la base. También se pueden cargar los
 PDF de ejemplo desde la barra lateral.
 
-En la tabla se pueden corregir carátula, número, juzgado, fechas y plazo, y
+Al subir PDF, se puede indicar el autor del escrito en la barra lateral. En la
+tabla se pueden corregir carátula, número, juzgado, fechas, plazo y autor, y
 guardar los cambios para recalcular prioridades. También se puede confirmar o
 descartar cada expediente; los descartados se ocultan por defecto y pueden
 mostrarse desde la barra lateral.
