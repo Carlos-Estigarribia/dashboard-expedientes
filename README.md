@@ -2,23 +2,75 @@
 
 ## Qué es
 
-Proyecto Integrador de la Tecnicatura en Ciencia de Datos e IA (IFTS24).
-Procesa escritos judiciales en PDF y ayuda a ordenar el seguimiento de
-expedientes argentinos. El sistema asiste y prioriza; no reemplaza el criterio
-del abogado.
+Proyecto Integrador de la Tecnicatura Superior en Ciencia de Datos e
+Inteligencia Artificial (IFTS24). Procesa escritos judiciales en PDF y ayuda a
+ordenar el seguimiento de expedientes argentinos. El sistema asiste y
+prioriza; no reemplaza el criterio del abogado.
 
-## Inicio rápido (Windows)
+Autor: Carlos Estigarribia.
 
-Después de completar la instalación una vez, desde la carpeta del proyecto
-ejecutá:
+## Obtener el código
+
+```powershell
+git clone https://github.com/Carlos-Estigarribia/dashboard-expedientes.git
+cd dashboard-expedientes
+```
+
+La rama por defecto es `mejoras-post-eval`. El tag `eval-final` marca la
+versión congelada sobre la que se midió la evaluación del trabajo escrito
+(ver [Versiones del proyecto](#versiones-del-proyecto)).
+
+## Instalación (Windows, Python 3.11)
+
+Requisitos: Windows con PowerShell y Python 3.11 (es la versión con la que se
+probó el proyecto). La instalación necesita conexión a internet.
+
+Desde la carpeta del proyecto, creá y activá el entorno virtual e instalá las
+dependencias:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+Si PowerShell bloquea la activación del entorno, ejecutá antes
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` (vale solo para
+esa ventana).
+
+SQLite forma parte de la biblioteca estándar de Python y no requiere una
+dependencia adicional. La base de datos se crea sola en `data/expedientes.db`.
+
+### Tesseract (OCR, instalación aparte)
+
+El OCR lee la fecha de la firma digital cuando no está disponible como texto.
+Es opcional: sin Tesseract el panel funciona igual.
+
+1. Instalá Tesseract para Windows (instalador de UB Mannheim) y, durante la
+   instalación, marcá el idioma **Spanish**.
+2. El programa lo busca en `C:\Program Files\Tesseract-OCR\tesseract.exe`.
+   Si lo instalaste en otra carpeta, indicá la ruta antes de iniciar el panel:
+   `$env:TESSERACT_CMD = "C:\ruta\tesseract.exe"`.
+3. Comprobá que tiene el idioma español:
+   `& "C:\Program Files\Tesseract-OCR\tesseract.exe" --list-langs`
+   (la lista tiene que incluir `spa`).
+4. Sin Tesseract, el panel avisa en la consola «No se pudo obtener la fecha de
+   firma por OCR» y continúa con las fechas detectables en el texto. Para
+   desactivar el OCR: `$env:USAR_OCR = "false"`.
+
+## Inicio rápido
+
+Con el entorno instalado, desde la carpeta del proyecto ejecutá:
 
 ```powershell
 .\iniciar_panel.bat
 ```
 
-El panel se abre en http://localhost:8501. Para cerrarlo, cerrá la ventana
-negra con la X. El archivo `.bat` activa el entorno virtual `.venv`, define
-`PYTHONPATH=src` e inicia Streamlit.
+El panel se abre en http://localhost:8501. El archivo `.bat` activa el entorno
+virtual `.venv`, define `PYTHONPATH=src` e inicia Streamlit. Para cerrarlo,
+cerrá la ventana negra con la X; si lo ejecutaste desde una terminal, usá
+`Ctrl+C` y respondé `S`.
 
 ## Cómo se usa el panel
 
@@ -52,36 +104,31 @@ carga del archivo no cuenta como movimiento.
 
 Si no hay fechas utilizables, el expediente requiere revisión manual.
 
-## Instalación y requisitos
-
-- Python 3.11 o posterior.
-- Windows PowerShell (los comandos siguientes usan Windows).
-
-Desde la carpeta del proyecto, creá y activá el entorno virtual:
+## Pruebas
 
 ```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+pytest -q
 ```
 
-Instalá las dependencias:
+La suite completa no necesita Tesseract ni datos reales: usa PDF sintéticos y
+datos inventados.
 
-```powershell
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
+## Datos y privacidad
 
-SQLite forma parte de la biblioteca estándar de Python y no requiere una
-dependencia adicional. La base de datos se crea en `data/expedientes.db`.
-
-El OCR está habilitado por defecto y requiere Tesseract instalado. Para
-deshabilitarlo, establecé `USAR_OCR=false` en el entorno antes de iniciar la
-aplicación. Si el OCR no está disponible o falla, se continúa con las fechas
-detectables en el texto y se registra una advertencia.
-
-Los PDF reales y la base de datos local viven en `data/`. Git ignora esa
-carpeta, los archivos `*.db`, los PDF (excepto los de `samples/`) y el entorno
+Los escritos reales de la abogada piloto **no están en este repositorio**. Los
+PDF de `samples/` son sintéticos, con datos inventados. Git ignora la carpeta
+`data/`, los archivos `*.db`, los PDF (excepto los de `samples/`) y el entorno
 `.venv/`.
+
+Los scripts de `scripts/` que miden la evaluación necesitan los PDF reales, que
+no se publican. No hacen falta para usar el panel ni para correr las pruebas.
+
+## Versiones del proyecto
+
+- `eval-final` (tag): versión congelada sobre la que se midió la evaluación
+  del trabajo escrito.
+- `mejoras-post-eval` (rama por defecto): mejoras posteriores a la evaluación
+  (OCR de respaldo, revisión en el panel, autor del escrito).
 
 ## Limitaciones conocidas
 
@@ -95,3 +142,4 @@ carpeta, los archivos `*.db`, los PDF (excepto los de `samples/`) y el entorno
 - El texto del escrito no se guarda en la base de datos; se conservan los
   campos extraídos.
 - Los PDF escaneados requieren Tesseract para el OCR.
+- El lanzador y las instrucciones de instalación son para Windows.

@@ -9,7 +9,7 @@ Proyecto Integrador, Tecnicatura en Ciencia de Datos e IA (IFTS24). Código para
 - El sistema asiste y prioriza; no reemplaza el criterio del abogado.
 
 # Stack
-Python 3.11+, pdfplumber, spaCy (EntityRuler + regex), pandas, SQLite, Streamlit, Plotly.
+Python 3.11+, pdfplumber, reglas con expresiones regulares, pandas, SQLite, Streamlit, Plotly.
 
 # Reglas
 - Antes de crear o modificar archivos, explicá qué vas a hacer y por qué.

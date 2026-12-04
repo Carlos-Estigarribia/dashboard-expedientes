@@ -145,3 +145,8 @@ Limitación: se usan feriados nacionales (librería holidays); los feriados prov
 - El motivo del desborde de fecha o plazo es genérico: `Revisar manualmente: fecha o plazo inválido o fuera de rango`. Distinguir la causa concreta quedó registrada como mejora futura.
 - Se actualizaron la tabla, el filtro, las métricas y los colores a los cinco estados vigentes. La suite completa quedó aprobada con 136 pruebas.
 
+## 2026-12-04 — Dependencias y reproducibilidad
+
+- Se probó la instalación en un clon limpio del repositorio: faltaba `openpyxl` en `requirements.txt` (lo usan los tests de la planilla de evaluación) y se agregó con la versión fijada.
+- spaCy y el modelo `es_core_news_md` no se usaban en el código ni en las pruebas, porque la extracción se resuelve con reglas; se quitan de `requirements.txt`. El enfoque híbrido con un modelo local queda como mejora futura.
+- Sin Tesseract el panel continúa con un aviso (`TesseractNotFoundError`); se verificó con `TESSERACT_CMD` apuntando a una ruta inexistente. La suite de 226 pruebas pasa con y sin Tesseract.
