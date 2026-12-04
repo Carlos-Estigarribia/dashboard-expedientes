@@ -4,7 +4,7 @@ from dashboard_expedientes.ocr import extraer_fecha_firma
 def test_fecha_firma_digital_leida_por_ocr():
     texto = (
         "Poder Judicial\n"
-        "JUZGADO RC N* 26|EXP:999100/2026-0 CUIJ J-01-00999100-9/2026-O|ACT 9999102/2026\n"
+        "JUZGADO RC N* 26|EXP:999003/2026-0 CUIJ J-01-00999003-9/2026-O|ACT 9990005/2026\n"
         "FIRMADO DIGITALMENTE 01/10/2026 11:50\n"
         "APELLIDO nombres\n"
     )

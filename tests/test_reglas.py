@@ -641,13 +641,13 @@ def test_extraer_caratula_cedula_con_salto_en_materia() -> None:
     """Completa la materia de una carátula de cédula partida entre líneas."""
     texto = (
         "CÉDULA DE NOTIFICACIÓN ELECTRÓNICA\n"
-        "NÚMERO: 999104 / 2026\n"
-        "Expediente: EXP 999103/2026-0\n"
-        "CUIJ: EXP J-01-00999103-1/2026-0\n"
+        "NÚMERO: 999004 / 2026\n"
+        "Expediente: EXP 999001/2026-0\n"
+        "CUIJ: EXP J-01-00999001-1/2026-0\n"
         "Observaciones:\n\n"
         "Hágase saber a Ud. que en los autos caratulados "
         "APELLIDO, NOMBRE CONTRA EMPRESA DEMANDADA S.A. SOBRE "
-        "CONTRATOS Y\nDAÑOS Expte. Nº 999101/2026-0"
+        "CONTRATOS Y\nDAÑOS Expte. Nº 999002/2026-0"
     )
 
     assert extraer_caratula(texto) == (
@@ -663,7 +663,7 @@ def test_extraer_caratula_cedula_con_salto_en_materia() -> None:
             "Abogado ficticio, en los autos caratulados: "
             "“APELLIDO, NOMBRE CONTRA EMPRESA DEMANDADA S.A. "
             "SOBRE CONTRATOS Y DAÑOS — RC — BANCOS, PRODUCTOS Y "
-            "SERVICIOS FINANCIEROS” (Expte. N° 999101/2026-0), "
+            "SERVICIOS FINANCIEROS” (Expte. N° 999002/2026-0), "
             "a V.S. digo:"
         ),
         (
@@ -811,7 +811,7 @@ def test_caratula_providencia_en_linea_propia():
         "CONSUMO Nº 26 SECRETARIA UNICA\n"
         "XXXX XXXX , XXXX CONTRA BANCO XXXX ARGENTINA SOCIEDAD ANONIMA\n"
         "SOBRE CONTRATOS Y DAÑOS - RC - BANCOS, PRODUCTOS Y SERVICIOS FINANCIEROS\n"
-        "Número: EXP 999100/2026-0\n"
+        "Número: EXP 999003/2026-0\n"
     )
     campos = extraer_campos(texto)
     assert campos["caratula"] is not None
@@ -827,7 +827,7 @@ def test_caratula_entre_comillas_en_escrito_de_parte():
         "en los autos caratulados:\n"
         "“XXXX XXXX, XXXX CONTRA BANCO XXXX\n"
         "ARGENTINA SOCIEDAD ANONIMA SOBRE CONTRATOS Y DAÑOS - RC -\n"
-        "BANCOS, PRODUCTOS Y SERVICIOS FINANCIEROS” (Expte. 999100/2026-0), a\n"
+        "BANCOS, PRODUCTOS Y SERVICIOS FINANCIEROS” (Expte. 999003/2026-0), a\n"
         "V.S. me presento y digo:\n"
     )
     campos = extraer_campos(texto)
@@ -839,12 +839,12 @@ def test_caratula_entre_comillas_en_escrito_de_parte():
     
 def test_numero_expediente_rotulado_numero_no_toma_cuij():
     texto = (
-        "Número: EXP 999100/2026-0\n"
-        "CUIJ: EXP J-01-00999100-9/2026-0\n"
+        "Número: EXP 999003/2026-0\n"
+        "CUIJ: EXP J-01-00999003-9/2026-0\n"
     )
     numero = extraer_numero_expediente(texto)
     assert numero is not None
-    assert "999100/2026" in numero
+    assert "999003/2026" in numero
     assert "J-01" not in numero
 
 
